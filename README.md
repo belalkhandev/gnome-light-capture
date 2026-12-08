@@ -61,6 +61,37 @@ gnome-extensions pack --force $(ls *.js | grep -vx -e extension.js -e prefs.js |
 
 This creates the zip in the same folder; install it with step 2.
 
+## Troubleshooting
+
+### The extension is listed but will not enable
+
+`gnome-extensions enable` runs without an error and the extension shows up in the **Extensions** app,
+but it does not turn on and `gnome-extensions info` shows:
+
+```
+Enabled: No
+State: INITIALIZED
+```
+
+This usually means user extensions are switched off for the whole system: the main
+**Extensions** switch at the top of the **Extensions** app (or Extension Manager) is off.
+While it is off, GNOME does not load any extension you installed yourself, even after you enable it.
+Check it with:
+
+```sh
+gsettings get org.gnome.shell disable-user-extensions
+```
+
+If this prints `true`, turn user extensions back on:
+
+```sh
+gsettings set org.gnome.shell disable-user-extensions false
+```
+
+You can also turn on the main **Extensions** switch in the app. The extension then starts right away,
+without logging out, and `gnome-extensions info light-capture@belalkhandev.github.io` shows
+`Enabled: Yes` and `State: ACTIVE`.
+
 ## Features
 
 - Drag over an area to copy it to the clipboard and save it to `Pictures/Screenshots`.
