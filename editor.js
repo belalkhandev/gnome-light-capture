@@ -1,13 +1,17 @@
 import Clutter from 'gi://Clutter';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
+import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {paintMark} from './marks.js';
 import {paintToolIcon} from './tool-icons.js';
 
+const shellMajor = parseInt(Config.PACKAGE_VERSION.split('.')[0]);
 const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 
 export class ScreenshotEditor {
-    constructor(content, rect) {
+    constructor(content, rect, settings) {
+        this.settings = settings;
         this.area = {x: rect.x, y: rect.y, width: rect.width, height: rect.height};
         this.size = {width: global.stage.width, height: global.stage.height};
         this.root = new St.Widget({...this.size, reactive: true, can_focus: true});
@@ -16,7 +20,7 @@ export class ScreenshotEditor {
         this.ink = new St.Widget(this.size);
         this.root.add_child(this.ink);
         this.strokes = [];
-        this.thickness = 3;
+        this.thickness = settings.get_int('stroke-width');
         this.color = '#ff3822';
         this.canvas = new St.DrawingArea(this.size);
         this.ink.add_child(this.canvas);
@@ -38,7 +42,8 @@ export class ScreenshotEditor {
                 const handle = new St.Widget({width: 12, height: 12,
                     style: 'background-color: white; border: 2px solid #493853; border-radius: 3px;'});
                 this.chrome.add_child(handle);
-                this.handles.push({handle, right, bottom});
+                const cursor = `${bottom ? 'S' : 'N'}${right ? 'E' : 'W'}_RESIZE`;
+                this.handles.push({handle, right, bottom, cursor});
             }
         }
         this.bar = new St.BoxLayout({style: 'background-color: #342d38; padding: 4px; spacing: 3px; border-radius: 8px;'});
@@ -86,11 +91,12 @@ export class ScreenshotEditor {
         this.widthPicker = new St.BoxLayout({visible: false, style: 'background-color: #342d38; padding: 4px; spacing: 3px; border-radius: 6px;'});
         this.chrome.add_child(this.widthPicker);
         this.widthButtons = new Map();
-        for (const width of [1, 3, 5, 8]) {
+        for (const width of [1, 2, 3, 5, 8]) {
             const button = new St.Button({label: width + ' px', accessible_name: width + ' pixel stroke',
                 can_focus: true, width: 46, height: 26});
             button.connect('clicked', () => {
                 this.thickness = width;
+                this.settings.set_int('stroke-width', width);
                 this.setTool(this.tool);
             });
             this.widthPicker.add_child(button);
@@ -151,19 +157,39 @@ export class ScreenshotEditor {
         this.tools.Color.child.queue_repaint();
     }
 
+    setCursor(name) {
+        if (this.cursor === name)
+            return;
+        this.cursor = name;
+        if (shellMajor >= 50)
+            this.root.set_cursor_type(Clutter.CursorType[name]);
+        else
+            global.display.set_cursor(Meta.Cursor[name]);
+    }
+
+    onControls(e) {
+        const target = global.stage.get_event_actor(e);
+        return target && (this.bar.contains(target) || this.palette.contains(target) ||
+            this.widthPicker.contains(target) || (this.entry && this.entry.contains(target)));
+    }
+
+    cornerAt(x, y) {
+        const a = this.area;
+        return this.handles.find(({right, bottom}) =>
+            Math.abs(x - a.x - (right ? a.width : 0)) <= 9 &&
+            Math.abs(y - a.y - (bottom ? a.height : 0)) <= 9);
+    }
+
     press(e) {
         if (e.get_button() !== 1) return Clutter.EVENT_PROPAGATE;
-        const target = global.stage.get_event_actor(e);
-        if (target && (this.bar.contains(target) || this.palette.contains(target) || this.widthPicker.contains(target) || (this.entry && this.entry.contains(target))))
+        if (this.onControls(e))
             return Clutter.EVENT_PROPAGATE;
         this.commitText();
         this.palette.hide();
         this.widthPicker.hide();
         const [x, y] = e.get_coords();
         const a = this.area;
-        const corner = this.handles.find(({right, bottom}) =>
-            Math.abs(x - a.x - (right ? a.width : 0)) <= 9 &&
-            Math.abs(y - a.y - (bottom ? a.height : 0)) <= 9);
+        const corner = this.cornerAt(x, y);
         if (corner) {
             this.drag = {corner, fixedX: a.x + (corner.right ? 0 : a.width),
                 fixedY: a.y + (corner.bottom ? 0 : a.height)};
@@ -189,8 +215,11 @@ export class ScreenshotEditor {
     }
 
     motion(e) {
-        if (!this.drag) return Clutter.EVENT_PROPAGATE;
         const [x, y] = e.get_coords();
+        if (!this.drag) {
+            this.setCursor(this.onControls(e) ? 'DEFAULT' : this.cornerAt(x, y)?.cursor ?? 'DEFAULT');
+            return Clutter.EVENT_PROPAGATE;
+        }
         if (this.drag.mark) {
             const mark = this.drag.mark;
             if (mark.tool === 'Draw') mark.points.push([x, y]);
@@ -230,6 +259,7 @@ export class ScreenshotEditor {
 
     close() {
         this.finish(false);
+        this.setCursor('DEFAULT');
         if (this.grab) Main.popModal(this.grab);
         this.grab = null;
         this.root.destroy();

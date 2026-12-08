@@ -11,14 +11,8 @@ import {SelectArea, captureScreenshot, showScreenshotUI} from 'resource:///org/g
 import {ScreenshotEditor} from './editor.js';
 import {RecordingEffects} from './effects.js';
 import {HelperProcesses} from './helper.js';
+import {startRecording} from './recording.js';
 import {SourcePicker} from './source-picker.js';
-import {recordWindow} from './window.js';
-
-const service = 'org.gnome.Shell.Screencast';
-const objectPath = '/org/gnome/Shell/Screencast';
-const videoPipeline = 'videoconvert ! queue ! vp8enc deadline=1 cpu-used=8 ! webmmux';
-const audioPipeline = 'videoconvert ! queue ! vp8enc deadline=1 cpu-used=8 ! queue ! mux.video_0 ' +
-    'pulsesrc do-timestamp=true ! audioconvert ! audioresample ! opusenc ! queue ! mux.audio_0 webmmux name=mux';
 
 function bindScreenshot(handler) {
     const key = 'show-screenshot-ui';
@@ -34,20 +28,6 @@ function finishWith(resolve, reject, finish) {
     } catch (error) {
         reject(error);
     }
-}
-
-async function recorderCall(method, args) {
-    const reply = await new Promise((resolve, reject) => Gio.DBus.session.call(service, objectPath,
-        service, method, args, null, Gio.DBusCallFlags.NONE, -1, null,
-        (bus, result) => finishWith(resolve, reject, () => bus.call_finish(result))));
-    return reply.deepUnpack();
-}
-
-function renameToWebm(path) {
-    const file = Gio.File.new_for_path(path);
-    const name = `${file.get_basename().slice(0, -'.undefined'.length)}.webm`;
-    return new Promise((resolve, reject) => file.set_display_name_async(name, GLib.PRIORITY_DEFAULT, null,
-        (source, result) => finishWith(resolve, reject, () => source.set_display_name_finish(result).get_path())));
 }
 
 async function makeDirectory(file) {
@@ -136,39 +116,25 @@ export default class LightCapture extends Extension {
                 const recordMic = mic.state;
                 const includeCursor = cursor.state;
                 const includeClicks = clickSound.state;
+                const isWindow = mode === 'Window';
+                if (isWindow && !target?.get_compositor_private())
+                    throw new Error('Choose an open window from the recording menu.');
                 const stem = `Screencasts/Capture-${GLib.DateTime.new_now_local().format('%Y%m%d-%H%M%S')}-${
                     GLib.uuid_string_random().slice(0, 8)}`;
-                let path;
-                let session = null;
-                if (mode === 'Window') {
-                    if (!target?.get_compositor_private())
-                        throw new Error('Choose an open window from the recording menu.');
-                    session = await recordWindow(this.helpers, target, stem, includeCursor, recordMic);
-                    path = session.path;
-                } else {
-                    const {x, y, width, height} = bounds;
-                    const options = {
-                        'draw-cursor': new GLib.Variant('b', includeCursor),
-                        'pipeline': new GLib.Variant('s', recordMic ? audioPipeline : videoPipeline),
-                    };
-                    const [ok, file] = await recorderCall('ScreencastArea',
-                        new GLib.Variant('(iiiisa{sv})', [x, y, width, height, stem, options]));
-                    if (!ok)
-                        throw new Error('Recording could not start.');
-                    path = file;
-                }
+                const session = await startRecording(this.helpers, isWindow ? {window: target} : {bounds},
+                    stem, includeCursor, recordMic);
                 if (this.panel !== panel) {
-                    await this.stopVideo(path, [], recordMic, session);
+                    await this.stopVideo(session.path, [], recordMic, session);
                     return;
                 }
                 const effects = new RecordingEffects(includeClicks, (px, py) => {
-                    if (session && global.display.focus_window !== target)
+                    if (isWindow && global.display.focus_window !== target)
                         return false;
-                    const r = session ? target.get_frame_rect() : bounds;
+                    const r = isWindow ? target.get_frame_rect() : bounds;
                     return !r || (px >= r.x && px < r.x + r.width && py >= r.y && py < r.y + r.height);
-                }, session?.wave);
-                this.recording = {path, mic: recordMic, session, effects};
-                session?.done.then(() => {
+                }, isWindow ? session.wave : undefined);
+                this.recording = {path: session.path, mic: recordMic, session, effects};
+                session.done.then(() => {
                     if (this.recording?.session === session && !busy)
                         record.activate(null);
                 });
@@ -200,12 +166,7 @@ export default class LightCapture extends Extension {
     }
 
     async stopVideo(path, clicks, mic, session) {
-        if (session)
-            await session.stop();
-        else
-            await recorderCall('StopScreencast', null);
-        if (path.endsWith('.undefined'))
-            path = await renameToWebm(path);
+        await session.stop();
         if (!clicks.length) {
             Main.notify('Recording saved', path);
             return;
@@ -271,7 +232,7 @@ export default class LightCapture extends Extension {
             if (this.panel !== panel)
                 return;
             if (edit) {
-                editor = new ScreenshotEditor(content, area);
+                editor = new ScreenshotEditor(content, area, this.settings);
                 this.editor = editor;
                 action = await editor.open();
                 if (!action || this.panel !== panel)

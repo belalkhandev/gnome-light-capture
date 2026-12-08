@@ -1,0 +1,261 @@
+#!/usr/bin/env -S gjs -m
+import Gst from 'gi://Gst?version=1.0';
+import GdkPixbuf from 'gi://GdkPixbuf';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import {exit, programArgs} from 'system';
+
+const service = 'org.gnome.Mutter.ScreenCast';
+const root = '/org/gnome/Mutter/ScreenCast';
+const sessionInterface = `${service}.Session`;
+const framerate = 30;
+const [kind, target, stem, cursor, mic] = programArgs;
+
+Gst.init(null);
+const bus = Gio.DBus.session;
+const loop = new GLib.MainLoop(null, false);
+const input = GLib.IOChannel.unix_new(0);
+const format = chooseFormat();
+const path = `${stem}.${format.extension}`;
+let crop = kind === 'window' ? target.split(',').slice(1).map(Number) : null;
+let stream = null;
+let session = null;
+let pipeline = null;
+let failure = null;
+let wave = null;
+let stopping = false;
+
+function available(...names) {
+    return names.every(name => Gst.ElementFactory.find(name));
+}
+
+function chooseFormat() {
+    const threads = GLib.get_num_processors();
+    const aac = ['avenc_aac', 'fdkaacenc', 'voaacenc'].find(name => available(name)) ?? 'opusenc';
+    const mp4 = 'mp4mux fragment-duration=500 fragment-mode=first-moov-then-finalise';
+    if (available('x264enc', 'mp4mux')) {
+        return {
+            extension: 'mp4',
+            video: 'x264enc speed-preset=superfast tune=zerolatency pass=qual quantizer=18',
+            audio: aac,
+            muxer: mp4,
+        };
+    }
+    if (available('openh264enc', 'h264parse', 'mp4mux')) {
+        return {
+            extension: 'mp4',
+            video: 'openh264enc deblocking=off background-detection=false complexity=low ' +
+                `adaptive-quantization=false qp-max=20 qp-min=20 multi-thread=${threads} slice-mode=auto ! h264parse`,
+            audio: aac,
+            muxer: mp4,
+        };
+    }
+    return {
+        extension: 'webm',
+        video: `vp8enc cpu-used=16 max-quantizer=17 deadline=1 keyframe-mode=disabled threads=${threads} ` +
+            'static-threshold=1000 buffer-size=20000',
+        audio: 'opusenc',
+        muxer: 'webmmux',
+    };
+}
+
+function call(objectPath, iface, method, args = null) {
+    return bus.call_sync(service, objectPath, iface, method, args, null,
+        Gio.DBusCallFlags.NONE, 10000, null).deepUnpack();
+}
+
+function finish(error = null) {
+    failure = error;
+    loop.quit();
+}
+
+function now() {
+    return GLib.get_monotonic_time() / 1000000;
+}
+
+function ring() {
+    const pixels = new Uint8Array(64 * 64 * 4);
+    for (let y = 0; y < 64; y++) {
+        for (let x = 0; x < 64; x++) {
+            const radius = Math.hypot(x - 31.5, y - 31.5);
+            const alpha = Math.max(0, Math.min(1, radius - 27, 32 - radius));
+            pixels.set([255, 189, 72, Math.round(255 * alpha)], (y * 64 + x) * 4);
+        }
+    }
+    return GdkPixbuf.Pixbuf.new_from_bytes(new GLib.Bytes(pixels), GdkPixbuf.Colorspace.RGB,
+        true, 8, 64, 64, 256);
+}
+
+function onMessage(_bus, message) {
+    if (message.type === Gst.MessageType.ERROR)
+        finish(message.parse_error()[0].message);
+    else if (message.type === Gst.MessageType.EOS)
+        finish();
+    else if (message.type === Gst.MessageType.STATE_CHANGED && message.src === pipeline &&
+        message.parse_state_changed()[1] === Gst.State.PLAYING)
+        print('ready');
+}
+
+function frameSize() {
+    if (!crop?.[0] || !crop?.[1])
+        return stream;
+    return [Math.min(crop[0], stream[0]), Math.min(crop[1], stream[1])];
+}
+
+function applyCrop() {
+    const [width, height] = frameSize();
+    const element = pipeline.get_by_name('crop');
+    element.right = stream[0] - width;
+    element.bottom = stream[1] - height;
+}
+
+function openGate() {
+    const caps = pipeline.get_by_name('source').get_static_pad('src').get_current_caps();
+    if (!caps)
+        return GLib.SOURCE_CONTINUE;
+    const structure = caps.get_structure(0);
+    stream = [structure.get_int('width')[1], structure.get_int('height')[1]];
+    if (kind === 'window')
+        applyCrop();
+    const [width, height] = frameSize();
+    pipeline.get_by_name('size').caps = Gst.Caps.from_string('video/x-raw,format=I420,pixel-aspect-ratio=1/1,' +
+        `width=${width - width % 2},height=${height - height % 2}`);
+    pipeline.get_by_name('gate').drop = false;
+    return GLib.SOURCE_REMOVE;
+}
+
+function startStream(_connection, _sender, _path, _iface, _signal, parameters) {
+    try {
+        const [node] = parameters.deepUnpack();
+        const window = kind === 'window'
+            ? '! videocrop name=crop ! videoconvert ! gdkpixbufoverlay name=wave positioning-mode=pixels-absolute alpha=0 '
+            : '';
+        const video = `pipewiresrc name=source path=${node} do-timestamp=true keepalive-time=1000 resend-last=true ` +
+            `! video/x-raw,max-framerate=${framerate}/1 ! valve name=gate drop=true ${window}! videoconvert ` +
+            '! videoscale ! capsfilter name=size caps=video/x-raw,format=I420,pixel-aspect-ratio=1/1 ' +
+            `! queue ! ${format.video} ! queue ! mux. `;
+        const audio = mic === '1'
+            ? `pulsesrc do-timestamp=true ! audioconvert ! audioresample ! ${format.audio} ! queue ! mux. `
+            : '';
+        pipeline = Gst.parse_launch(`${video}${audio}${format.muxer} name=mux ! filesink name=file`);
+        pipeline.get_by_name('file').location = path;
+        if (kind === 'window')
+            pipeline.get_by_name('wave').pixbuf = ring();
+        const pipelineBus = pipeline.get_bus();
+        pipelineBus.add_signal_watch();
+        pipelineBus.connect('message', onMessage);
+        if (pipeline.set_state(Gst.State.PLAYING) === Gst.StateChangeReturn.FAILURE)
+            finish('Could not start the capture pipeline.');
+        else
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, openGate);
+    } catch (error) {
+        finish(error.message);
+    }
+}
+
+function drawWave() {
+    if (!wave)
+        return GLib.SOURCE_REMOVE;
+    const progress = Math.min(1, (now() - wave.started) / 0.35);
+    const size = Math.floor(34 + 38 * progress);
+    const [width, height] = frameSize();
+    const overlay = pipeline.get_by_name('wave');
+    overlay.overlay_width = size;
+    overlay.overlay_height = size;
+    overlay.offset_x = Math.round(wave.x * width - size / 2);
+    overlay.offset_y = Math.round(wave.y * height - size / 2);
+    overlay.alpha = 1 - progress;
+    if (progress >= 1) {
+        wave = null;
+        return GLib.SOURCE_REMOVE;
+    }
+    return GLib.SOURCE_CONTINUE;
+}
+
+function onCommand() {
+    const [, line] = input.read_line();
+    const command = line?.trim() ?? '';
+    if (!command || command === 'stop') {
+        stopping = true;
+        if (pipeline) {
+            pipeline.send_event(Gst.Event.new_eos());
+            GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 8, () => {
+                finish('Recording did not finish saving.');
+                return GLib.SOURCE_REMOVE;
+            });
+        } else {
+            finish('Recording was cancelled before it started.');
+        }
+        return GLib.SOURCE_REMOVE;
+    }
+    if (kind !== 'window')
+        return GLib.SOURCE_CONTINUE;
+    const [name, ...values] = command.split(/\s+/);
+    if (name === 'size') {
+        crop = values.map(Number);
+        if (stream)
+            applyCrop();
+    } else if (stream) {
+        const [x, y] = [name, ...values].map(Number);
+        const idle = !wave;
+        wave = {x, y, started: now()};
+        if (idle)
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, drawWave);
+    }
+    return GLib.SOURCE_CONTINUE;
+}
+
+function onSessionClosed() {
+    if (pipeline && !stopping)
+        pipeline.send_event(Gst.Event.new_eos());
+    else if (!pipeline)
+        finish(kind === 'window' ? 'Window closed.' : 'Screen capture closed.');
+}
+
+function record() {
+    const options = {
+        'cursor-mode': new GLib.Variant('u', Number(cursor)),
+        'is-recording': new GLib.Variant('b', true),
+    };
+    if (kind === 'window') {
+        options['window-id'] = new GLib.Variant('t', Number(target.split(',')[0]));
+        return call(session, sessionInterface, 'RecordWindow', new GLib.Variant('(a{sv})', [options]));
+    }
+    const [x, y, width, height] = target.split(',').map(Number);
+    return call(session, sessionInterface, 'RecordArea',
+        new GLib.Variant('(iiiia{sv})', [x, y, width, height, options]));
+}
+
+print(path);
+try {
+    GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
+    [session] = call(root, service, 'CreateSession', new GLib.Variant('(a{sv})', [{}]));
+    const [streamPath] = record();
+    bus.signal_subscribe(service, `${service}.Stream`, 'PipeWireStreamAdded', streamPath, null,
+        Gio.DBusSignalFlags.NONE, startStream);
+    bus.signal_subscribe(service, sessionInterface, 'Closed', session, null,
+        Gio.DBusSignalFlags.NONE, onSessionClosed);
+    GLib.io_add_watch(input, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, onCommand);
+    call(session, sessionInterface, 'Start');
+    GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 15, () => {
+        if (!pipeline || pipeline.get_state(0)[1] !== Gst.State.PLAYING)
+            finish('Screen capture timed out.');
+        return GLib.SOURCE_REMOVE;
+    });
+    loop.run();
+} catch (error) {
+    failure = error.message;
+} finally {
+    pipeline?.set_state(Gst.State.NULL);
+    if (session) {
+        try {
+            call(session, sessionInterface, 'Stop');
+        } catch {
+        }
+    }
+}
+
+if (failure) {
+    printerr(failure);
+    exit(1);
+}

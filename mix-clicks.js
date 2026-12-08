@@ -9,9 +9,10 @@ const [path, mode] = programArgs;
 const input = GLib.IOChannel.unix_new(0);
 const loop = new GLib.MainLoop(null, false);
 const video = Gio.File.new_for_path(path);
+const mp4 = path.endsWith('.mp4');
 const id = GLib.uuid_string_random().slice(0, 8);
 const track = video.get_parent().get_child(`.light-capture-${id}.pcm`);
-const output = video.get_parent().get_child(`.light-capture-${id}.webm`);
+const output = video.get_parent().get_child(`.light-capture-${id}.${mp4 ? 'mp4' : 'webm'}`);
 let failure = null;
 
 function writeTrack(clicks) {
@@ -34,7 +35,8 @@ function mix() {
     const ffmpeg = Gio.Subprocess.new(['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', path,
         '-f', 's16le', '-ar', String(rate), '-ac', '1', '-i', track.get_path(),
         '-filter_complex', filter, '-map', '0:v:0', '-map', '[a]',
-        '-c:v', 'copy', '-c:a', 'libopus', '-shortest', output.get_path()], Gio.SubprocessFlags.STDERR_PIPE);
+        '-c:v', 'copy', ...mp4 ? ['-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart'] : ['-c:a', 'libopus'],
+        '-shortest', output.get_path()], Gio.SubprocessFlags.STDERR_PIPE);
     GLib.io_add_watch(input, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, () => {
         const [status, line] = input.read_line();
         if (line?.trim() === 'stop') {
