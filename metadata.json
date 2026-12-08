@@ -5,5 +5,5 @@
   "shell-version": ["46", "47", "48", "49", "50"],
   "url": "https://github.com/belalkhandev/gnome-light-capture",
   "settings-schema": "org.gnome.shell.extensions.light-capture",
-  "version-name": "1.3"
+  "version-name": "1.4"
 }

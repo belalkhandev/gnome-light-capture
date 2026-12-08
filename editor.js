@@ -111,11 +111,13 @@ export class ScreenshotEditor {
             return Clutter.EVENT_PROPAGATE;
         });
         this.root.connect('captured-event', (_actor, e) => {
-            if (e.type() === Clutter.EventType.KEY_PRESS && e.get_key_symbol() === Clutter.KEY_Escape) {
-                this.finish(false);
-                return Clutter.EVENT_STOP;
-            }
-            return Clutter.EVENT_PROPAGATE;
+            if (e.type() !== Clutter.EventType.KEY_PRESS)
+                return Clutter.EVENT_PROPAGATE;
+            const action = this.keyAction(e);
+            if (action === null)
+                return Clutter.EVENT_PROPAGATE;
+            this.finish(action);
+            return Clutter.EVENT_STOP;
         });
     }
 
@@ -234,6 +236,19 @@ export class ScreenshotEditor {
             this.layout();
         }
         return Clutter.EVENT_STOP;
+    }
+
+    keyAction(e) {
+        const key = e.get_key_symbol();
+        if (key === Clutter.KEY_Escape)
+            return false;
+        if (!(e.get_state() & Clutter.ModifierType.CONTROL_MASK))
+            return null;
+        if (key === Clutter.KEY_s || key === Clutter.KEY_S)
+            return 'save';
+        if ((key === Clutter.KEY_c || key === Clutter.KEY_C) && !this.entry?.clutter_text.get_selection())
+            return 'copy';
+        return null;
     }
 
     commitText() {

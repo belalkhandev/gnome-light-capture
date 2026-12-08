@@ -83,6 +83,14 @@ This creates the zip in the same folder; install it with step 2.
 | `Ctrl` + `Shift` + `Print` | Start recording a monitor, or stop the running recording (screen, window or area) |
 | `Ctrl` + `Alt` + `Print` | Pause or resume the running recording; the paused time is left out of the video |
 
+In the screenshot editor:
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl` + `C` | Copy the selected area to the clipboard and close the editor |
+| `Ctrl` + `S` | Save the selected area to `Pictures/Screenshots`, copy it and close the editor |
+| `Esc` | Close the editor without saving |
+
 All recording and screenshot actions are also available from the camera icon in the top bar.
 
 ## Video format
