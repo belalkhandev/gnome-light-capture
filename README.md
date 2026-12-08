@@ -7,8 +7,10 @@ Supports GNOME Shell 46, 47, 48, 49 and 50.
 
 - Drag over an area to copy it to the clipboard and save it to `Pictures/Screenshots`.
 - Edit an area screenshot before copying or saving it: freehand, ellipse, arrow, rectangle and text,
-  with a color and a stroke width picker. The selection can be resized from its corners.
-- Record a whole monitor, a single window or a dragged area to `Videos/Screencasts` as WebM.
+  with a color picker and a 1, 2, 3, 5 or 8 px stroke width that is remembered.
+  The selection can be resized from its corners.
+- Record a whole monitor, a single window or a dragged area to `Videos/Screencasts` as MP4 (H.264)
+  at the full native resolution and 30 frames per second.
 - Optional microphone audio, mouse pointer and click highlight in recordings.
 - Optional click sounds mixed into the finished video.
 
@@ -21,6 +23,25 @@ Supports GNOME Shell 46, 47, 48, 49 and 50.
 | `Ctrl` + `Shift` + `Print` | Start or stop recording a monitor |
 
 All recording and screenshot actions are also available from the camera icon in the top bar.
+
+## Video format
+
+Recordings are H.264 MP4 files encoded at constant quality, which plays everywhere.
+This needs one of these GStreamer encoders:
+
+- `x264enc` (best quality), from `gstreamer1.0-plugins-ugly` on Debian and Ubuntu
+- `openh264enc` together with `h264parse`, from `gstreamer1.0-plugins-bad` and OpenH264
+
+Microphone audio in MP4 is AAC when `avenc_aac` from `gstreamer1.0-libav` is installed, otherwise Opus.
+Without an H.264 encoder, recordings are saved as WebM (VP8 and Opus) instead.
+
+```sh
+sudo apt install gstreamer1.0-plugins-ugly gstreamer1.0-libav   # Debian, Ubuntu
+```
+
+Window recordings follow the window when it moves. Resizing a window during a window recording
+can leave the picture at the old size, because that is how the compositor streams windows;
+use an area recording for windows you need to resize.
 
 ## Optional dependency: ffmpeg
 
