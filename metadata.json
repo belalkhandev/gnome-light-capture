@@ -1,0 +1,9 @@
+{
+  "uuid": "light-capture@belalkhandev.github.io",
+  "name": "Light Capture",
+  "description": "Copy and save area screenshots, draw and add text, or record a screen, window or area with optional microphone audio and click effects.",
+  "shell-version": ["46", "47", "48", "49", "50"],
+  "url": "https://github.com/belalkhandev/gnome-light-capture",
+  "settings-schema": "org.gnome.shell.extensions.light-capture",
+  "version-name": "1.0"
+}

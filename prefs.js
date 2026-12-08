@@ -1,0 +1,54 @@
+import Adw from 'gi://Adw';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Gtk from 'gi://Gtk';
+import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+
+export default class LightCapturePreferences extends ExtensionPreferences {
+    fillPreferencesWindow(window) {
+        const settings = this.getSettings();
+        const page = new Adw.PreferencesPage({title: 'Settings', icon_name: 'preferences-system-symbolic'});
+        window.add(page);
+        function group(title) {
+            const section = new Adw.PreferencesGroup({title});
+            page.add(section);
+            return section;
+        }
+        function toggle(section, key, title) {
+            const row = new Adw.SwitchRow({title});
+            section.add(row);
+            settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
+            return row;
+        }
+        toggle(group('Screenshots'), 'shutter-sound', 'Play shutter sound');
+        const recording = group('Recordings');
+        recording.description = 'Changes apply when you start a recording.';
+        toggle(recording, 'record-mic', 'Record microphone');
+        toggle(recording, 'show-cursor', 'Include mouse pointer');
+        const clicks = toggle(recording, 'click-sound', 'Add click sounds to video');
+        if (!GLib.find_program_in_path('ffmpeg')) {
+            clicks.sensitive = false;
+            clicks.subtitle = 'Install ffmpeg to add click sounds.';
+        }
+
+        const about = new Adw.PreferencesPage({title: 'About', icon_name: 'dialog-information-symbolic'});
+        window.add(about);
+        const info = new Adw.PreferencesGroup({title: this.metadata.name, description: this.metadata.description});
+        about.add(info);
+        info.add(new Adw.ActionRow({title: 'Version', subtitle: String(this.metadata['version-name'])}));
+        const shortcuts = new Adw.PreferencesGroup({title: 'Desktop shortcuts'});
+        about.add(shortcuts);
+        const shellKeys = new Gio.Settings({schema_id: 'org.gnome.shell.keybindings'});
+        for (const [title, keys] of [
+            ['Start or stop monitor recording', settings.get_strv('record-monitor')],
+            ['Select and edit', shellKeys.get_strv('show-screenshot-ui')],
+            ['Select, copy and save', settings.get_strv('quick-area-screenshot')],
+        ]) {
+            const subtitle = keys.map(key => {
+                const [valid, code, mods] = Gtk.accelerator_parse(key);
+                return valid ? Gtk.accelerator_get_label(code, mods) : key;
+            }).join(', ') || 'Unassigned';
+            shortcuts.add(new Adw.ActionRow({title, subtitle, use_markup: false}));
+        }
+    }
+}
