@@ -3,6 +3,57 @@
 A GNOME Shell extension for quick area screenshots, simple annotations and screen recordings.
 Supports GNOME Shell 46, 47, 48, 49 and 50.
 
+## Installation
+
+### 1. Download
+
+Download [light-capture@belalkhandev.github.io.shell-extension.zip](https://github.com/belalkhandev/gnome-light-capture/raw/main/light-capture@belalkhandev.github.io.shell-extension.zip),
+or from a terminal:
+
+```sh
+wget https://github.com/belalkhandev/gnome-light-capture/raw/main/light-capture@belalkhandev.github.io.shell-extension.zip
+```
+
+### 2. Install
+
+```sh
+gnome-extensions install --force light-capture@belalkhandev.github.io.shell-extension.zip
+```
+
+### 3. Restart GNOME Shell
+
+- **Wayland** (default on most systems): log out and log back in.
+- **X11**: press `Alt` + `F2`, type `r` and press `Enter`.
+
+### 4. Enable
+
+```sh
+gnome-extensions enable light-capture@belalkhandev.github.io
+```
+
+You can also turn it on in the **Extensions** app. A camera icon appears in the top bar.
+
+### Update
+
+Download the new zip and repeat steps 2 and 3.
+
+### Uninstall
+
+```sh
+gnome-extensions uninstall light-capture@belalkhandev.github.io
+```
+
+### Build from source
+
+```sh
+git clone https://github.com/belalkhandev/gnome-light-capture.git
+cd gnome-light-capture
+gnome-extensions pack --force $(ls *.js | grep -vx -e extension.js -e prefs.js | sed 's/^/--extra-source=/') \
+    --extra-source=LICENSE --extra-source=README.md .
+```
+
+This creates the zip in the same folder; install it with step 2.
+
 ## Features
 
 - Drag over an area to copy it to the clipboard and save it to `Pictures/Screenshots`.
