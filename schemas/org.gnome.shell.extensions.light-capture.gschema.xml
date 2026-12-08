@@ -1,0 +1,10 @@
+<schemalist>
+  <schema id="org.gnome.shell.extensions.light-capture" path="/org/gnome/shell/extensions/light-capture/">
+    <key name="record-monitor" type="as"><default>['&lt;Control&gt;&lt;Shift&gt;Print']</default></key>
+    <key name="quick-area-screenshot" type="as"><default>['&lt;Control&gt;Print']</default></key>
+    <key name="shutter-sound" type="b"><default>true</default></key>
+    <key name="click-sound" type="b"><default>false</default></key>
+    <key name="record-mic" type="b"><default>false</default></key>
+    <key name="show-cursor" type="b"><default>true</default></key>
+  </schema>
+</schemalist>
