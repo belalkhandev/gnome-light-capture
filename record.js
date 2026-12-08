@@ -3,7 +3,7 @@ import Gst from 'gi://Gst?version=1.0';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {exit, programArgs} from 'system';
+import {exit} from 'system';
 import {RIPPLE_COLOR, RIPPLE_DURATION, RIPPLE_SIZE, rippleRadii} from './ripple.js';
 
 const service = 'org.gnome.Mutter.ScreenCast';
@@ -11,15 +11,16 @@ const root = '/org/gnome/Mutter/ScreenCast';
 const sessionInterface = `${service}.Session`;
 const framerate = 30;
 const rippleFrames = 36;
-const [kind, target, stem, cursor, mic] = programArgs;
 
 Gst.init(null);
 const bus = Gio.DBus.session;
 const loop = new GLib.MainLoop(null, false);
 const input = GLib.IOChannel.unix_new(0);
+const config = JSON.parse(input.read_line()[1]);
+const isWindow = 'window' in config;
 const format = chooseFormat();
-const path = `${stem}.${format.extension}`;
-let crop = kind === 'window' ? target.split(',').slice(1).map(Number) : null;
+const path = `${config.output}.${format.extension}`;
+let crop = config.size;
 let stream = null;
 let session = null;
 let pipeline = null;
@@ -27,6 +28,7 @@ let failure = null;
 let wave = null;
 let ripples = null;
 let stopping = false;
+let closed = false;
 
 function available(...names) {
     return names.every(name => Gst.ElementFactory.find(name));
@@ -102,7 +104,7 @@ function onMessage(_bus, message) {
 }
 
 function frameSize() {
-    if (!crop?.[0] || !crop?.[1])
+    if (!crop || !crop[0] || !crop[1])
         return stream;
     return [Math.min(crop[0], stream[0]), Math.min(crop[1], stream[1])];
 }
@@ -120,7 +122,7 @@ function openGate() {
         return GLib.SOURCE_CONTINUE;
     const structure = caps.get_structure(0);
     stream = [structure.get_int('width')[1], structure.get_int('height')[1]];
-    if (kind === 'window')
+    if (isWindow)
         applyCrop();
     const [width, height] = frameSize();
     pipeline.get_by_name('size').caps = Gst.Caps.from_string('video/x-raw,format=I420,pixel-aspect-ratio=1/1,' +
@@ -132,20 +134,20 @@ function openGate() {
 function startStream(_connection, _sender, _path, _iface, _signal, parameters) {
     try {
         const [node] = parameters.deepUnpack();
-        const window = kind === 'window'
+        const window = isWindow
             ? '! videocrop name=crop ! videoconvert ! gdkpixbufoverlay name=wave positioning-mode=pixels-absolute alpha=0 '
             : '';
-        const keepalive = kind === 'window' ? Math.round(1000 / framerate) : 1000;
+        const keepalive = isWindow ? Math.round(1000 / framerate) : 1000;
         const video = `pipewiresrc name=source path=${node} do-timestamp=true keepalive-time=${keepalive} resend-last=true ` +
             `! video/x-raw,max-framerate=${framerate}/1 ! valve name=gate drop=true ${window}! videoconvert ` +
             '! videoscale ! capsfilter name=size caps=video/x-raw,format=I420,pixel-aspect-ratio=1/1 ' +
             `! queue ! ${format.video} ! queue ! mux. `;
-        const audio = mic === '1'
+        const audio = config.mic
             ? `pulsesrc do-timestamp=true ! audioconvert ! audioresample ! ${format.audio} ! queue ! mux. `
             : '';
         pipeline = Gst.parse_launch(`${video}${audio}${format.muxer} name=mux ! filesink name=file`);
         pipeline.get_by_name('file').location = path;
-        if (kind === 'window') {
+        if (isWindow) {
             ripples = Array.from({length: rippleFrames + 1}, (_, frame) => ripple(frame / rippleFrames));
             pipeline.get_by_name('wave').pixbuf = ripples[rippleFrames];
         }
@@ -194,7 +196,7 @@ function onCommand() {
         }
         return GLib.SOURCE_REMOVE;
     }
-    if (kind !== 'window')
+    if (!isWindow)
         return GLib.SOURCE_CONTINUE;
     const [name, ...values] = command.split(/\s+/);
     if (name === 'size') {
@@ -212,22 +214,23 @@ function onCommand() {
 }
 
 function onSessionClosed() {
+    closed = true;
     if (pipeline && !stopping)
         pipeline.send_event(Gst.Event.new_eos());
     else if (!pipeline)
-        finish(kind === 'window' ? 'Window closed.' : 'Screen capture closed.');
+        finish(isWindow ? 'Window closed.' : 'Screen capture closed.');
 }
 
 function record() {
     const options = {
-        'cursor-mode': new GLib.Variant('u', Number(cursor)),
+        'cursor-mode': new GLib.Variant('u', config.cursor ? 1 : 0),
         'is-recording': new GLib.Variant('b', true),
     };
-    if (kind === 'window') {
-        options['window-id'] = new GLib.Variant('t', Number(target.split(',')[0]));
+    if (isWindow) {
+        options['window-id'] = new GLib.Variant('t', config.window);
         return call(session, sessionInterface, 'RecordWindow', new GLib.Variant('(a{sv})', [options]));
     }
-    const [x, y, width, height] = target.split(',').map(Number);
+    const [x, y, width, height] = config.area;
     return call(session, sessionInterface, 'RecordArea',
         new GLib.Variant('(iiiia{sv})', [x, y, width, height, options]));
 }
@@ -253,12 +256,8 @@ try {
     failure = error.message;
 } finally {
     pipeline?.set_state(Gst.State.NULL);
-    if (session) {
-        try {
-            call(session, sessionInterface, 'Stop');
-        } catch {
-        }
-    }
+    if (session && !closed)
+        call(session, sessionInterface, 'Stop');
 }
 
 if (failure) {

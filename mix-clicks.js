@@ -1,12 +1,12 @@
 #!/usr/bin/env -S gjs -m
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {exit, programArgs} from 'system';
+import {exit} from 'system';
 
 const rate = 24000;
-const [path, mode] = programArgs;
 
 const input = GLib.IOChannel.unix_new(0);
+const {path, mic, clicks} = JSON.parse(input.read_line()[1]);
 const loop = new GLib.MainLoop(null, false);
 const video = Gio.File.new_for_path(path);
 const mp4 = path.endsWith('.mp4');
@@ -29,7 +29,7 @@ function writeTrack(clicks) {
 }
 
 function mix() {
-    const filter = mode === 'mic'
+    const filter = mic
         ? '[1:a]apad[clicks];[0:a][clicks]amix=inputs=2:duration=first:normalize=0[a]'
         : '[1:a]apad[a]';
     const ffmpeg = Gio.Subprocess.new(['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', path,
@@ -60,8 +60,7 @@ function mix() {
 }
 
 try {
-    const [, clicks] = input.read_line();
-    writeTrack(JSON.parse(clicks));
+    writeTrack(clicks);
     mix();
     if (!failure)
         output.move(video, Gio.FileCopyFlags.OVERWRITE, null, null);
@@ -69,10 +68,8 @@ try {
     failure = error.message;
 } finally {
     for (const file of [track, output]) {
-        try {
+        if (file.query_exists(null))
             file.delete(null);
-        } catch {
-        }
     }
 }
 

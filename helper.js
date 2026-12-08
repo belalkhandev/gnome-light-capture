@@ -80,8 +80,7 @@ class Helper {
 }
 
 export class HelperProcesses {
-    constructor(dir) {
-        this.dir = dir;
+    constructor() {
         this.running = new Set();
     }
 
