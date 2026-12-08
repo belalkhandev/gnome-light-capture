@@ -1,43 +1,160 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {HELPER_FLAGS} from './helper.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {AreaPicker} from './area.js';
+import {RecordingEffects} from './effects.js';
+import {HELPER_FLAGS, HelperProcesses} from './helper.js';
+import {SourcePicker} from './source-picker.js';
 
 function bufferSize(window) {
-    const texture = window.get_compositor_private()?.get_texture()?.get_texture();
+    const texture = window.get_compositor_private().get_texture().get_texture();
     return texture ? [texture.get_width(), texture.get_height()] : [0, 0];
 }
 
-export async function startRecording(helpers, {window, bounds}, stem, cursor, mic) {
-    const videos = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS) || GLib.get_home_dir();
-    const [kind, target] = window
-        ? ['window', [window.get_id(), ...bufferSize(window)].join(',')]
-        : ['area', [bounds.x, bounds.y, bounds.width, bounds.height].join(',')];
-    const output = GLib.build_filenamev([videos, stem]);
-    const helper = helpers.track(Gio.Subprocess.new(['gjs', '-m', `${helpers.dir}/record.js`, `${kind}`, `${target}`,
-        `${output}`, `${cursor ? 1 : 0}`, `${mic ? 1 : 0}`], HELPER_FLAGS));
-    if (window) {
-        const actor = window.get_compositor_private();
-        const texture = actor.get_texture();
-        const handler = texture.connect('size-changed', () => helper.send(`size ${bufferSize(window).join(' ')}`));
-        helper.done.then(() => {
-            if (window.get_compositor_private() === actor)
-                texture.disconnect(handler);
+function contains(rect, x, y) {
+    return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
+}
+
+export class Recorder {
+    constructor(settings, dir, onChange) {
+        this.settings = settings;
+        this.dir = dir;
+        this.onChange = onChange;
+        this.picker = new AreaPicker();
+        this.sourcePicker = new SourcePicker();
+        this.helpers = new HelperProcesses();
+        this.cancellable = new Gio.Cancellable();
+        this.recording = null;
+        this.busy = false;
+    }
+
+    get active() {
+        return this.recording !== null;
+    }
+
+    async toggle(monitorsOnly = false) {
+        if (this.busy)
+            return;
+        this.busy = true;
+        try {
+            if (this.recording)
+                await this.stop();
+            else
+                await this.start(monitorsOnly);
+        } catch (error) {
+            Main.notifyError('Screen recording', error.message);
+        } finally {
+            this.busy = false;
+            if (!this.cancellable.is_cancelled())
+                this.onChange();
+        }
+    }
+
+    async start(monitorsOnly) {
+        const selection = await this.sourcePicker.select(monitorsOnly);
+        if (!selection || this.cancellable.is_cancelled())
+            return;
+        const {mode, window} = selection;
+        let bounds = selection.bounds;
+        if (mode === 'Area') {
+            bounds = await this.picker.pick();
+            if (!bounds || this.cancellable.is_cancelled())
+                return;
+        }
+        if (window && !window.get_compositor_private())
+            throw new Error('Choose an open window from the recording menu.');
+        const mic = this.settings.get_boolean('record-mic');
+        const session = await this.startSession(window, bounds, mic);
+        if (this.cancellable.is_cancelled()) {
+            await this.finish(session, [], mic);
+            return;
+        }
+        const effects = new RecordingEffects(this.settings.get_boolean('click-sound'), (x, y) => window
+            ? global.display.focus_window === window && contains(window.get_frame_rect(), x, y)
+            : contains(bounds, x, y), window ? session.wave : null);
+        this.recording = {session, mic, effects};
+        session.done.then(() => {
+            if (this.recording?.session === session)
+                this.toggle();
         });
     }
-    const path = await helper.readLine();
-    if (!path || (await helper.readLine()) !== 'ready')
-        throw new Error(await helper.error || 'Recording could not start.');
-    return {
-        path,
-        done: helper.done,
-        wave(x, y) {
-            const buffer = window.get_buffer_rect();
-            helper.send(`${(x - buffer.x) / buffer.width} ${(y - buffer.y) / buffer.height}`);
-        },
-        async stop() {
-            helper.stop();
-            if (!await helper.done)
-                throw new Error(await helper.error || 'Recording ended unexpectedly.');
-        },
-    };
+
+    async startSession(window, bounds, mic) {
+        const videos = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS) || GLib.get_home_dir();
+        const time = GLib.DateTime.new_now_local().format('%Y%m%d-%H%M%S');
+        const output = GLib.build_filenamev([videos, 'Screencasts',
+            `Capture-${time}-${GLib.uuid_string_random().slice(0, 8)}`]);
+        const helper = this.helpers.track(Gio.Subprocess.new(['gjs', '-m', `${this.dir}/record.js`], HELPER_FLAGS));
+        const source = window
+            ? {window: window.get_id(), size: bufferSize(window)}
+            : {area: [bounds.x, bounds.y, bounds.width, bounds.height]};
+        helper.send(JSON.stringify({...source, output, cursor: this.settings.get_boolean('show-cursor'), mic}));
+        if (window) {
+            const actor = window.get_compositor_private();
+            const texture = actor.get_texture();
+            const handler = texture.connect('size-changed', () => helper.send(`size ${bufferSize(window).join(' ')}`));
+            helper.done.then(() => {
+                if (window.get_compositor_private() === actor)
+                    texture.disconnect(handler);
+            });
+        }
+        const path = await helper.readLine();
+        if (!path || (await helper.readLine()) !== 'ready')
+            throw new Error(await helper.error || 'Recording could not start.');
+        return {
+            path,
+            done: helper.done,
+            wave(x, y) {
+                const buffer = window.get_buffer_rect();
+                helper.send(`${(x - buffer.x) / buffer.width} ${(y - buffer.y) / buffer.height}`);
+            },
+            async stop() {
+                helper.stop();
+                if (!await helper.done)
+                    throw new Error(await helper.error || 'Recording ended unexpectedly.');
+            },
+        };
+    }
+
+    stop() {
+        const {session, mic, effects} = this.recording;
+        this.recording = null;
+        return this.finish(session, effects.stop(), mic);
+    }
+
+    async finish(session, clicks, mic) {
+        await session.stop();
+        const {path} = session;
+        if (!clicks.length) {
+            Main.notify('Recording saved', path);
+            return;
+        }
+        if (!GLib.find_program_in_path('ffmpeg')) {
+            Main.notify('Recording saved without click sounds',
+                `${path}\nInstall ffmpeg to add click sounds to recordings.`);
+            return;
+        }
+        if (this.cancellable.is_cancelled()) {
+            Main.notify('Recording saved without click sounds',
+                `${path}\nLight Capture was turned off before the click sounds were added.`);
+            return;
+        }
+        const mixer = this.helpers.track(Gio.Subprocess.new(['gjs', '-m', `${this.dir}/mix-clicks.js`], HELPER_FLAGS));
+        mixer.send(JSON.stringify({path, mic, clicks}));
+        if (!await mixer.done) {
+            Main.notifyError('Video saved without click sounds',
+                `${path}\n${await mixer.error || 'ffmpeg could not add the click sounds.'}`);
+            return;
+        }
+        Main.notify('Recording saved', path);
+    }
+
+    destroy() {
+        this.cancellable.cancel();
+        this.sourcePicker.close();
+        this.picker.destroy();
+        this.helpers.stopAll();
+        if (this.recording)
+            this.stop().catch(error => console.error(error));
+    }
 }
