@@ -2,22 +2,16 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {RIPPLE_COLOR, RIPPLE_DURATION, RIPPLE_SIZE, rippleRadii} from './ripple.js';
 
 const masks = [Clutter.ModifierType.BUTTON1_MASK, Clutter.ModifierType.BUTTON2_MASK,
     Clutter.ModifierType.BUTTON3_MASK];
-
-function circle(size, color) {
-    return new St.Widget({
-        reactive: false, width: size, height: size,
-        style: `border: 2px solid ${color}; border-radius: ${size / 2}px; background-color: transparent;`,
-    });
-}
 
 export class RecordingEffects {
     constructor(clickSound, acceptsClick, onClick) {
         this.started = GLib.get_monotonic_time();
         this.clicks = [];
-        this.waves = new Set();
+        this.waves = new Map();
         this.clickSound = clickSound;
         this.acceptsClick = acceptsClick;
         this.onClick = onClick;
@@ -57,14 +51,29 @@ export class RecordingEffects {
         if (this.clickSound)
             this.clicks.push((GLib.get_monotonic_time() - this.started) / 1000000);
         this.onClick?.(x, y);
-        const wave = circle(34, '#ffbd48');
-        wave.set_position(x - 17, y - 17);
-        wave.set_pivot_point(0.5, 0.5);
+        const wave = new St.DrawingArea({reactive: false, width: RIPPLE_SIZE, height: RIPPLE_SIZE});
+        wave.set_position(Math.round(x - RIPPLE_SIZE / 2), Math.round(y - RIPPLE_SIZE / 2));
+        const timeline = new Clutter.Timeline({actor: wave, duration: RIPPLE_DURATION});
+        wave.connect('repaint', area => {
+            const cr = area.get_context();
+            const progress = timeline.get_progress();
+            cr.setSourceRGBA(...RIPPLE_COLOR.map(value => value / 255), 1 - progress);
+            cr.setLineWidth(1);
+            for (const radius of rippleRadii(progress)) {
+                cr.newSubPath();
+                cr.arc(RIPPLE_SIZE / 2, RIPPLE_SIZE / 2, radius, 0, Math.PI * 2);
+            }
+            cr.stroke();
+            cr.$dispose();
+        });
+        timeline.connect('new-frame', () => wave.queue_repaint());
+        timeline.connect('completed', () => {
+            this.waves.delete(wave);
+            wave.destroy();
+        });
         Main.uiGroup.add_child(wave);
-        this.waves.add(wave);
-        wave.ease({scale_x: 2.1, scale_y: 2.1, opacity: 0, duration: 350,
-            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => { this.waves.delete(wave); wave.destroy(); }});
+        this.waves.set(wave, timeline);
+        timeline.start();
     }
 
     stop() {
@@ -72,8 +81,10 @@ export class RecordingEffects {
         this.timer = null;
         global.stage.disconnect(this.handler);
         this.handler = null;
-        for (const wave of this.waves)
+        for (const [wave, timeline] of this.waves) {
+            timeline.stop();
             wave.destroy();
+        }
         this.waves.clear();
         return this.clicks;
     }
