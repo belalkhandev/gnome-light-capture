@@ -1,3 +1,4 @@
+#!/usr/bin/env -S gjs -m
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {exit, programArgs} from 'system';
