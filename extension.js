@@ -20,10 +20,11 @@ export default class LightCapture extends Extension {
         this.settings = this.getSettings();
         this.screenshots = new Screenshots(this.settings);
         this.recorder = new Recorder(this.settings, this.path,
-            () => this.indicator.setRecording(this.recorder.active));
+            () => this.indicator.setRecording(this.recorder.active, this.recorder.paused));
         this.indicator = new Indicator(this.settings, {
             screenshot: edit => this.screenshots.take(edit),
             record: () => this.recorder.toggle(),
+            pause: () => this.recorder.togglePause(),
             preferences: () => this.openPreferences(),
         });
         Main.panel.addToStatusArea(this.uuid, this.indicator);
@@ -31,6 +32,8 @@ export default class LightCapture extends Extension {
             Shell.ActionMode.NORMAL, () => this.screenshots.take(false));
         Main.wm.addKeybinding('record-monitor', this.settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL, () => this.recorder.toggle(true));
+        Main.wm.addKeybinding('pause-recording', this.settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL, () => this.recorder.togglePause());
         bindScreenshotKey(() => {
             if (Main.actionMode === Shell.ActionMode.NORMAL)
                 this.screenshots.take(true);
@@ -42,6 +45,7 @@ export default class LightCapture extends Extension {
     disable() {
         bindScreenshotKey(showScreenshotUI);
         Main.wm.removeKeybinding('record-monitor');
+        Main.wm.removeKeybinding('pause-recording');
         Main.wm.removeKeybinding('quick-area-screenshot');
         this.indicator.destroy();
         this.indicator = null;

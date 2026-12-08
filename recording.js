@@ -32,6 +32,10 @@ export class Recorder {
         return this.recording !== null;
     }
 
+    get paused() {
+        return this.recording?.paused ?? false;
+    }
+
     async toggle(monitorsOnly = false) {
         if (this.busy)
             return;
@@ -72,11 +76,21 @@ export class Recorder {
         const effects = new RecordingEffects(this.settings.get_boolean('click-sound'), (x, y) => window
             ? global.display.focus_window === window && contains(window.get_frame_rect(), x, y)
             : contains(bounds, x, y), window ? session.wave : null);
-        this.recording = {session, mic, effects};
+        this.recording = {session, mic, effects, paused: false};
         session.done.then(() => {
             if (this.recording?.session === session)
                 this.toggle();
         });
+    }
+
+    togglePause() {
+        if (!this.recording || this.busy)
+            return;
+        const paused = !this.recording.paused;
+        this.recording.paused = paused;
+        this.recording.session.setPaused(paused);
+        this.recording.effects.setPaused(paused);
+        this.onChange();
     }
 
     async startSession(window, bounds, mic) {
@@ -107,6 +121,9 @@ export class Recorder {
             wave(x, y) {
                 const buffer = window.get_buffer_rect();
                 helper.send(`${(x - buffer.x) / buffer.width} ${(y - buffer.y) / buffer.height}`);
+            },
+            setPaused(paused) {
+                helper.send(paused ? 'pause' : 'resume');
             },
             async stop() {
                 helper.stop();
