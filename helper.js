@@ -3,6 +3,9 @@ import GLib from 'gi://GLib';
 
 const STOP_TIMEOUT_SECONDS = 10;
 
+export const HELPER_FLAGS = Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE |
+    Gio.SubprocessFlags.STDERR_PIPE;
+
 function readLine(stream) {
     return new Promise((resolve, reject) => stream.read_line_async(GLib.PRIORITY_DEFAULT, null,
         (input, result) => {
@@ -15,9 +18,8 @@ function readLine(stream) {
 }
 
 class Helper {
-    constructor(argv) {
-        this.proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDIN_PIPE |
-            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
+    constructor(proc) {
+        this.proc = proc;
         this.stdin = this.proc.get_stdin_pipe();
         this.stdout = new Gio.DataInputStream({base_stream: this.proc.get_stdout_pipe()});
         this.writing = Promise.resolve();
@@ -83,8 +85,8 @@ export class HelperProcesses {
         this.running = new Set();
     }
 
-    start(script, args) {
-        const helper = new Helper(['gjs', '-m', GLib.build_filenamev([this.dir, script]), ...args]);
+    track(proc) {
+        const helper = new Helper(proc);
         this.running.add(helper);
         helper.done.then(() => this.running.delete(helper));
         return helper;

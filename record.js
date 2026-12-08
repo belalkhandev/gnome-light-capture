@@ -4,11 +4,13 @@ import GdkPixbuf from 'gi://GdkPixbuf';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {exit, programArgs} from 'system';
+import {RIPPLE_COLOR, RIPPLE_DURATION, RIPPLE_SIZE, rippleRadii} from './ripple.js';
 
 const service = 'org.gnome.Mutter.ScreenCast';
 const root = '/org/gnome/Mutter/ScreenCast';
 const sessionInterface = `${service}.Session`;
 const framerate = 30;
+const rippleFrames = 36;
 const [kind, target, stem, cursor, mic] = programArgs;
 
 Gst.init(null);
@@ -23,6 +25,7 @@ let session = null;
 let pipeline = null;
 let failure = null;
 let wave = null;
+let ripples = null;
 let stopping = false;
 
 function available(...names) {
@@ -73,17 +76,19 @@ function now() {
     return GLib.get_monotonic_time() / 1000000;
 }
 
-function ring() {
-    const pixels = new Uint8Array(64 * 64 * 4);
-    for (let y = 0; y < 64; y++) {
-        for (let x = 0; x < 64; x++) {
-            const radius = Math.hypot(x - 31.5, y - 31.5);
-            const alpha = Math.max(0, Math.min(1, radius - 27, 32 - radius));
-            pixels.set([255, 189, 72, Math.round(255 * alpha)], (y * 64 + x) * 4);
+function ripple(progress) {
+    const radii = rippleRadii(progress);
+    const center = RIPPLE_SIZE / 2;
+    const pixels = new Uint8Array(RIPPLE_SIZE * RIPPLE_SIZE * 4);
+    for (let y = 0; y < RIPPLE_SIZE; y++) {
+        for (let x = 0; x < RIPPLE_SIZE; x++) {
+            const distance = Math.hypot(x + 0.5 - center, y + 0.5 - center);
+            const coverage = Math.max(0, ...radii.map(radius => 1 - Math.abs(distance - radius)));
+            pixels.set([...RIPPLE_COLOR, Math.round(255 * coverage * (1 - progress))], (y * RIPPLE_SIZE + x) * 4);
         }
     }
     return GdkPixbuf.Pixbuf.new_from_bytes(new GLib.Bytes(pixels), GdkPixbuf.Colorspace.RGB,
-        true, 8, 64, 64, 256);
+        true, 8, RIPPLE_SIZE, RIPPLE_SIZE, RIPPLE_SIZE * 4);
 }
 
 function onMessage(_bus, message) {
@@ -130,7 +135,8 @@ function startStream(_connection, _sender, _path, _iface, _signal, parameters) {
         const window = kind === 'window'
             ? '! videocrop name=crop ! videoconvert ! gdkpixbufoverlay name=wave positioning-mode=pixels-absolute alpha=0 '
             : '';
-        const video = `pipewiresrc name=source path=${node} do-timestamp=true keepalive-time=1000 resend-last=true ` +
+        const keepalive = kind === 'window' ? Math.round(1000 / framerate) : 1000;
+        const video = `pipewiresrc name=source path=${node} do-timestamp=true keepalive-time=${keepalive} resend-last=true ` +
             `! video/x-raw,max-framerate=${framerate}/1 ! valve name=gate drop=true ${window}! videoconvert ` +
             '! videoscale ! capsfilter name=size caps=video/x-raw,format=I420,pixel-aspect-ratio=1/1 ' +
             `! queue ! ${format.video} ! queue ! mux. `;
@@ -139,8 +145,10 @@ function startStream(_connection, _sender, _path, _iface, _signal, parameters) {
             : '';
         pipeline = Gst.parse_launch(`${video}${audio}${format.muxer} name=mux ! filesink name=file`);
         pipeline.get_by_name('file').location = path;
-        if (kind === 'window')
-            pipeline.get_by_name('wave').pixbuf = ring();
+        if (kind === 'window') {
+            ripples = Array.from({length: rippleFrames + 1}, (_, frame) => ripple(frame / rippleFrames));
+            pipeline.get_by_name('wave').pixbuf = ripples[rippleFrames];
+        }
         const pipelineBus = pipeline.get_bus();
         pipelineBus.add_signal_watch();
         pipelineBus.connect('message', onMessage);
@@ -156,15 +164,13 @@ function startStream(_connection, _sender, _path, _iface, _signal, parameters) {
 function drawWave() {
     if (!wave)
         return GLib.SOURCE_REMOVE;
-    const progress = Math.min(1, (now() - wave.started) / 0.35);
-    const size = Math.floor(34 + 38 * progress);
+    const progress = Math.min(1, (now() - wave.started) * 1000 / RIPPLE_DURATION);
     const [width, height] = frameSize();
     const overlay = pipeline.get_by_name('wave');
-    overlay.overlay_width = size;
-    overlay.overlay_height = size;
-    overlay.offset_x = Math.round(wave.x * width - size / 2);
-    overlay.offset_y = Math.round(wave.y * height - size / 2);
-    overlay.alpha = 1 - progress;
+    overlay.pixbuf = ripples[Math.round(progress * rippleFrames)];
+    overlay.offset_x = Math.round(wave.x * width - RIPPLE_SIZE / 2);
+    overlay.offset_y = Math.round(wave.y * height - RIPPLE_SIZE / 2);
+    overlay.alpha = progress < 1 ? 1 : 0;
     if (progress >= 1) {
         wave = null;
         return GLib.SOURCE_REMOVE;

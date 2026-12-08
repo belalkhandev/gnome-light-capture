@@ -34,7 +34,7 @@ export class ScreenshotEditor {
         });
         this.chrome = new St.Widget(this.size);
         this.root.add_child(this.chrome);
-        this.border = new St.Widget({style: 'border: 1px solid white;'});
+        this.border = new St.Widget({style: 'border: 1px solid white; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.7);'});
         this.chrome.add_child(this.border);
         this.handles = [];
         for (const right of [false, true]) {

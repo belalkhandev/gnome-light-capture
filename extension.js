@@ -10,7 +10,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {SelectArea, captureScreenshot, showScreenshotUI} from 'resource:///org/gnome/shell/ui/screenshot.js';
 import {ScreenshotEditor} from './editor.js';
 import {RecordingEffects} from './effects.js';
-import {HelperProcesses} from './helper.js';
+import {HELPER_FLAGS, HelperProcesses} from './helper.js';
 import {startRecording} from './recording.js';
 import {SourcePicker} from './source-picker.js';
 
@@ -181,7 +181,8 @@ export default class LightCapture extends Extension {
                 `${path}\nLight Capture was turned off before the click sounds were added.`);
             return;
         }
-        const mixer = this.helpers.start('mix-clicks.js', [path, mic ? 'mic' : 'silent']);
+        const mixer = this.helpers.track(Gio.Subprocess.new(
+            ['gjs', '-m', `${this.path}/mix-clicks.js`, `${path}`, `${mic ? 'mic' : 'silent'}`], HELPER_FLAGS));
         mixer.send(JSON.stringify(clicks));
         if (!await mixer.done) {
             Main.notifyError('Video saved without click sounds',
@@ -198,7 +199,8 @@ export default class LightCapture extends Extension {
         const selector = new SelectArea();
         this.selector = selector;
         selector.get_children().find(child => child.has_style_class_name?.('select-area-rubberband'))
-            ?.set_style('background-color: transparent; border: 1px solid white;');
+            ?.set_style('background-color: transparent; border: 1px solid white; ' +
+                'box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.7);');
         const cancelled = new Promise(resolve => {
             this.cancelSelection = resolve;
         });
