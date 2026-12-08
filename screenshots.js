@@ -94,7 +94,7 @@ export class Screenshots {
         if (action === 'copy') {
             if (shutter)
                 global.display.get_sound_player().play_from_theme('screen-capture', 'Screenshot copied', null);
-            Main.notify('Edited screenshot copied');
+            Main.notify('Screenshot copied');
             return;
         }
         if (new Gio.Settings({schema_id: 'org.gnome.desktop.lockdown'}).get_boolean('disable-save-to-disk'))
