@@ -29,6 +29,9 @@ let wave = null;
 let ripples = null;
 let stopping = false;
 let closed = false;
+let ready = false;
+let pausedAt = null;
+let pausedTotal = 0;
 
 function available(...names) {
     return names.every(name => Gst.ElementFactory.find(name));
@@ -99,8 +102,10 @@ function onMessage(_bus, message) {
     else if (message.type === Gst.MessageType.EOS)
         finish();
     else if (message.type === Gst.MessageType.STATE_CHANGED && message.src === pipeline &&
-        message.parse_state_changed()[1] === Gst.State.PLAYING)
+        message.parse_state_changed()[1] === Gst.State.PLAYING && !ready) {
+        ready = true;
         print('ready');
+    }
 }
 
 function frameSize() {
@@ -118,7 +123,7 @@ function applyCrop() {
 
 function openGate() {
     const caps = pipeline.get_by_name('source').get_static_pad('src').get_current_caps();
-    if (!caps)
+    if (!caps || pausedAt !== null)
         return GLib.SOURCE_CONTINUE;
     const structure = caps.get_structure(0);
     stream = [structure.get_int('width')[1], structure.get_int('height')[1]];
@@ -143,9 +148,11 @@ function startStream(_connection, _sender, _path, _iface, _signal, parameters) {
             '! videoscale ! capsfilter name=size caps=video/x-raw,format=I420,pixel-aspect-ratio=1/1 ' +
             `! queue ! ${format.video} ! queue ! mux. `;
         const audio = config.mic
-            ? `pulsesrc do-timestamp=true ! audioconvert ! audioresample ! ${format.audio} ! queue ! mux. `
+            ? 'pulsesrc do-timestamp=true ! audioconvert ! audioresample ! valve name=micgate ' +
+              `! ${format.audio} ! queue ! mux. `
             : '';
         pipeline = Gst.parse_launch(`${video}${audio}${format.muxer} name=mux ! filesink name=file`);
+        pipeline.use_clock(Gst.SystemClock.obtain());
         pipeline.get_by_name('file').location = path;
         if (isWindow) {
             ripples = Array.from({length: rippleFrames + 1}, (_, frame) => ripple(frame / rippleFrames));
@@ -160,6 +167,30 @@ function startStream(_connection, _sender, _path, _iface, _signal, parameters) {
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, openGate);
     } catch (error) {
         finish(error.message);
+    }
+}
+
+function gates() {
+    return ['gate', 'micgate'].map(name => pipeline.get_by_name(name)).filter(gate => gate);
+}
+
+function pause() {
+    if (pausedAt !== null)
+        return;
+    pausedAt = GLib.get_monotonic_time();
+    for (const gate of gates())
+        gate.drop = true;
+}
+
+function resume() {
+    if (pausedAt === null)
+        return;
+    pausedTotal += (GLib.get_monotonic_time() - pausedAt) * 1000;
+    pausedAt = null;
+    for (const gate of gates()) {
+        gate.get_static_pad('src').set_offset(-pausedTotal);
+        if (gate.name === 'micgate' || stream)
+            gate.drop = false;
     }
 }
 
@@ -186,6 +217,7 @@ function onCommand() {
     if (!command || command === 'stop') {
         stopping = true;
         if (pipeline) {
+            resume();
             pipeline.send_event(Gst.Event.new_eos());
             GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 8, () => {
                 finish('Recording did not finish saving.');
@@ -195,6 +227,13 @@ function onCommand() {
             finish('Recording was cancelled before it started.');
         }
         return GLib.SOURCE_REMOVE;
+    }
+    if (command === 'pause' || command === 'resume') {
+        if (command === 'pause')
+            pause();
+        else
+            resume();
+        return GLib.SOURCE_CONTINUE;
     }
     if (!isWindow)
         return GLib.SOURCE_CONTINUE;
@@ -247,7 +286,7 @@ try {
     GLib.io_add_watch(input, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, onCommand);
     call(session, sessionInterface, 'Start');
     GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 15, () => {
-        if (!pipeline || pipeline.get_state(0)[1] !== Gst.State.PLAYING)
+        if (!ready)
             finish('Screen capture timed out.');
         return GLib.SOURCE_REMOVE;
     });

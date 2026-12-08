@@ -40,7 +40,8 @@ export default class LightCapturePreferences extends ExtensionPreferences {
         about.add(shortcuts);
         const shellKeys = new Gio.Settings({schema_id: 'org.gnome.shell.keybindings'});
         for (const [title, keys] of [
-            ['Start or stop monitor recording', settings.get_strv('record-monitor')],
+            ['Start monitor recording, or stop any recording', settings.get_strv('record-monitor')],
+            ['Pause or resume recording', settings.get_strv('pause-recording')],
             ['Select and edit', shellKeys.get_strv('show-screenshot-ui')],
             ['Select, copy and save', settings.get_strv('quick-area-screenshot')],
         ]) {

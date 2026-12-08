@@ -3,6 +3,13 @@
 A GNOME Shell extension for quick area screenshots, simple annotations and screen recordings.
 Supports GNOME Shell 46, 47, 48, 49 and 50.
 
+![Annotating an area screenshot](screenshots/editor.png)
+
+| | |
+| --- | --- |
+| ![Top bar menu](screenshots/menu.png) | ![Choosing what to record](screenshots/record-choice.png) |
+| ![Pause, resume or stop a running recording](screenshots/recording-paused.png) | ![Each monitor shows its number while you choose one](screenshots/monitors.png) |
+
 ## Installation
 
 ### 1. Download
@@ -62,6 +69,8 @@ This creates the zip in the same folder; install it with step 2.
   The selection can be resized from its corners.
 - Record a whole monitor, a single window or a dragged area to `Videos/Screencasts` as MP4 (H.264)
   at the full native resolution and 30 frames per second.
+- With more than one monitor, each screen shows its number while you choose which one to record.
+- Pause and resume a recording from the top bar menu or with `Ctrl` + `Alt` + `Print`.
 - Optional microphone audio, mouse pointer and click highlight in recordings.
 - Optional click sounds mixed into the finished video.
 
@@ -71,7 +80,8 @@ This creates the zip in the same folder; install it with step 2.
 | --- | --- |
 | `Print` | Select an area and open the editor (replaces the GNOME screenshot UI on the desktop; it is restored when the extension is disabled) |
 | `Ctrl` + `Print` | Select an area, copy and save it without the editor |
-| `Ctrl` + `Shift` + `Print` | Start or stop recording a monitor |
+| `Ctrl` + `Shift` + `Print` | Start recording a monitor, or stop the running recording (screen, window or area) |
+| `Ctrl` + `Alt` + `Print` | Pause or resume the running recording; the paused time is left out of the video |
 
 All recording and screenshot actions are also available from the camera icon in the top bar.
 

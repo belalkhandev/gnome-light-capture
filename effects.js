@@ -10,6 +10,7 @@ const masks = [Clutter.ModifierType.BUTTON1_MASK, Clutter.ModifierType.BUTTON2_M
 export class RecordingEffects {
     constructor(clickSound, acceptsClick, onClick) {
         this.started = GLib.get_monotonic_time();
+        this.pausedAt = null;
         this.clicks = [];
         this.waves = new Map();
         this.clickSound = clickSound;
@@ -46,7 +47,7 @@ export class RecordingEffects {
     }
 
     click(x, y) {
-        if (!this.acceptsClick(x, y))
+        if (this.pausedAt !== null || !this.acceptsClick(x, y))
             return;
         if (this.clickSound)
             this.clicks.push((GLib.get_monotonic_time() - this.started) / 1000000);
@@ -74,6 +75,16 @@ export class RecordingEffects {
         Main.uiGroup.add_child(wave);
         this.waves.set(wave, timeline);
         timeline.start();
+    }
+
+    setPaused(paused) {
+        const now = GLib.get_monotonic_time();
+        if (paused) {
+            this.pausedAt = now;
+        } else {
+            this.started += now - this.pausedAt;
+            this.pausedAt = null;
+        }
     }
 
     stop() {

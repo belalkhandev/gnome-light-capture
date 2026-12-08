@@ -21,6 +21,8 @@ class Indicator extends PanelMenu.Button {
             this.addSwitch('Show pointer in video', 'show-cursor'),
         ];
         this.recordItem = this.menu.addAction('Start recording…', () => actions.record());
+        this.pauseItem = this.menu.addAction('Pause recording', () => actions.pause());
+        this.pauseItem.visible = false;
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this.menu.addAction('Settings…', () => actions.preferences());
     }
@@ -37,9 +39,14 @@ class Indicator extends PanelMenu.Button {
         return item;
     }
 
-    setRecording(active) {
-        this.icon.icon_name = active ? 'media-record-symbolic' : 'camera-photo-symbolic';
+    setRecording(active, paused) {
+        if (!active)
+            this.icon.icon_name = 'camera-photo-symbolic';
+        else
+            this.icon.icon_name = paused ? 'media-playback-pause-symbolic' : 'media-record-symbolic';
         this.recordItem.label.text = active ? 'Stop recording' : 'Start recording…';
+        this.pauseItem.visible = active;
+        this.pauseItem.label.text = paused ? 'Resume recording' : 'Pause recording';
         for (const item of this.recordingSwitches)
             item.setSensitive(!active);
     }
