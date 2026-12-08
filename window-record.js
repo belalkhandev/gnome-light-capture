@@ -1,3 +1,4 @@
+#!/usr/bin/env -S gjs -m
 import Gst from 'gi://Gst?version=1.0';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import Gio from 'gi://Gio';
