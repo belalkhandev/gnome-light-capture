@@ -135,8 +135,9 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
   ellipse, numbered steps, blur, line width, redo, copy text and pin).
 - To choose a different area, drag outside the current one or press `Print` again.
   Your drawings are cleared, and `Ctrl` + `Z` brings them back.
-- Click a window to select exactly its frame, or double-click to select the whole monitor.
-  This can be turned off in the settings, like the magnifier.
+- Optional: turn on "Click a window to select it" in the settings to click a window and select exactly
+  its frame (double-click selects the whole monitor). It is off by default; while it is off, pressing
+  `Print` shows no overlay until you drag an area.
 - A magnifier shows the pixels under the pointer 8× larger while you select or resize (`Z` turns it on or off).
 - Select tool: click one drawing to move it or delete it without undoing the others.
 - Pin a screenshot to the screen: it floats above your windows. Drag it to move it and scroll to resize it.
@@ -147,15 +148,18 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
   that close when you press a key. The countdown shows next to the top bar icon.
 - Repeat the last area with `Shift` + `Print`, for before and after shots.
 - The saved notification has Open folder, Edit again (with your drawings) and Delete buttons.
-- The chosen color and line width are remembered.
+- Pick any color: the last swatch opens a color picker with a hex field (for example `#12ab34`).
+  The chosen color and line width are remembered.
 - While recording, the top bar shows a red stop button with the elapsed time (one click stops and saves)
   and an orange pause button. Paused time is left out of the video and the timer.
 - Choose the video quality (Standard, High or Best) and the frame rate (30 or 60 fps) in the settings.
 - Reduce background noise in the microphone (Off, Low, Medium or High) with WebRTC noise suppression,
   which also filters out low rumble. It runs on your computer and needs `gstreamer1.0-plugins-bad`.
-- Record a whole monitor, a single window or a dragged area to `Videos/Screencasts` as MP4 (H.264)
-  at the full native resolution and 30 frames per second.
-- With more than one monitor, each screen shows its number while you choose which one to record.
+- Record to `Videos/Screencasts` as MP4 (H.264) at the full native resolution. After "Start recording"
+  in the top bar menu, click a window to record it, click the desktop (or the Whole screen button) to record
+  that screen, or drag to record an area. `Esc` cancels.
+- `Ctrl` + `Shift` + `Print` records a whole monitor right away; with more than one monitor,
+  each screen shows its number while you choose.
 - Pause and resume a recording from the top bar menu or with `Ctrl` + `Alt` + `Print`.
 - Optional microphone audio, mouse pointer and click highlight in recordings.
 - Optional click sounds mixed into the finished video.

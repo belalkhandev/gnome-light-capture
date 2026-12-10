@@ -6,6 +6,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {ColorPicker, isHexColor} from './color-picker.js';
 import {paintMark, stepRadius} from './marks.js';
 import {hexToRgb, paintToolIcon} from './tool-icons.js';
 
@@ -99,7 +100,7 @@ export class ScreenshotEditor {
         this.timeouts = new Set();
         this.thickness = clamp(settings.get_int('stroke-width'), 1, 8);
         const savedColor = settings.get_string('stroke-color');
-        this.color = Object.values(COLORS).includes(savedColor) ? savedColor : COLORS.Red;
+        this.color = isHexColor(savedColor) ? savedColor.toLowerCase() : COLORS.Red;
         this.tool = 'Pen';
         this.hasOcr = GLib.find_program_in_path('tesseract') !== null;
 
@@ -209,6 +210,48 @@ export class ScreenshotEditor {
             this.palette.add_child(swatch);
             this.swatches.set(value, swatch);
         }
+        // Last swatch: any color, from a picker with a hex field.
+        const rainbow = new St.DrawingArea({width: 24, height: 24});
+        rainbow.connect('repaint', actor => {
+            const cr = actor.get_context();
+            const [width, height] = actor.get_surface_size();
+            const r = Math.min(width, height) / 2;
+            for (let i = 0; i < 6; i++) {
+                cr.moveTo(width / 2, height / 2);
+                cr.arc(width / 2, height / 2, r, i * Math.PI / 3 - Math.PI / 2, (i + 1) * Math.PI / 3 - Math.PI / 2);
+                cr.closePath();
+                cr.setSourceRGB(...[[1, 0.23, 0.19], [1, 0.69, 0.13], [0.18, 0.75, 0.44], [0.24, 0.55, 0.99],
+                    [0.71, 0.42, 1], [1, 0.4, 0.75]][i]);
+                cr.fill();
+            }
+            if (this.isCustomColor()) {
+                cr.arc(width / 2, height / 2, r * 0.5, 0, Math.PI * 2);
+                cr.setSourceRGB(...hexToRgb(this.color));
+                cr.fillPreserve();
+                cr.setSourceRGB(1, 1, 1);
+                cr.setLineWidth(r * 0.12);
+                cr.stroke();
+            }
+            cr.$dispose();
+        });
+        this.customSwatch = new St.Button({style_class: 'lc-swatch', accessible_name: 'More colors',
+            can_focus: true, width: 28, height: 28, child: rainbow});
+        this.customSwatch.connect('clicked', () => {
+            this.hidePopups();
+            this.colorPicker.setColor(this.color);
+            this.colorPicker.actor.owner = 'Color';
+            this.colorPicker.actor.show();
+            this.placePopup(this.colorPicker.actor);
+            this.colorPicker.entry.grab_key_focus();
+        });
+        this.palette.add_child(this.customSwatch);
+        this.colorPicker = new ColorPicker(this.accent, color => {
+            this.color = color;
+            this.settings.set_string('stroke-color', color);
+            this.root.grab_key_focus();
+            this.setTool(this.drawingTool());
+        });
+        this.chrome.add_child(this.colorPicker.actor);
         this.widthPicker = new St.BoxLayout({style_class: 'lc-popup', visible: false});
         this.chrome.add_child(this.widthPicker);
         this.widthButtons = new Map();
@@ -325,8 +368,10 @@ export class ScreenshotEditor {
         if (!editing)
             this.hidePopups();
         if (!this.area) {
+            // Before an area is chosen the screen is only dimmed when click-to-select-window is on.
+            const dim = this.settings.get_boolean('select-windows');
             this.shade[0].set_position(0, 0);
-            this.shade[0].set_size(W, H);
+            this.shade[0].set_size(dim ? W : 0, dim ? H : 0);
             for (const shade of this.shade.slice(1))
                 shade.set_size(0, 0);
             this.frame.hide();
@@ -370,7 +415,7 @@ export class ScreenshotEditor {
         else
             barY = clamp(y + height - barHeight - 8, top, end - barHeight);
         this.bar.set_position(Math.round(clamp(x, left, left + monitorWidth - barWidth)), Math.round(barY));
-        for (const popup of [this.palette, this.widthPicker]) {
+        for (const popup of [this.palette, this.widthPicker, this.colorPicker.actor]) {
             if (popup.visible)
                 this.placePopup(popup);
         }
@@ -402,6 +447,11 @@ export class ScreenshotEditor {
     hidePopups() {
         this.palette.hide();
         this.widthPicker.hide();
+        if (this.colorPicker?.actor.visible) {
+            this.colorPicker.dismissGrab();
+            this.colorPicker.actor.hide();
+            this.root.grab_key_focus();
+        }
     }
 
     hoverChanged(button, text) {
@@ -452,8 +502,14 @@ export class ScreenshotEditor {
             swatch.set_style(`background-color: ${value};` +
                 (value === this.color ? ' border-color: white; border-width: 3px;' : ''));
         }
+        this.customSwatch.set_style(this.isCustomColor() ? 'border-color: white; border-width: 3px;' : null);
+        this.customSwatch.child.queue_repaint();
         this.buttons.Color.child.queue_repaint();
         this.updateToolbar();
+    }
+
+    isCustomColor() {
+        return !Object.values(COLORS).includes(this.color);
     }
 
     setCursor(key) {
@@ -471,7 +527,7 @@ export class ScreenshotEditor {
     onControls(e) {
         const target = global.stage.get_event_actor(e);
         return target && (this.bar.contains(target) || this.palette.contains(target) ||
-            this.widthPicker.contains(target) || (this.entry && this.entry.contains(target)));
+            this.widthPicker.contains(target) || this.colorPicker.actor.contains(target) || (this.entry && this.entry.contains(target)));
     }
 
     inside(x, y) {
@@ -547,8 +603,7 @@ export class ScreenshotEditor {
     }
 
     addText(mark) {
-        const label = new St.Label({text: mark.text,
-            style: `${this.textStyle(mark.color, mark.thickness)} text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);`});
+        const label = new St.Label({text: mark.text, style: this.textStyle(mark.color, mark.thickness)});
         this.textLayer.add_child(label);
         label.set_position(...mark.points[0]);
         this.texts.set(mark, label);
@@ -909,13 +964,19 @@ export class ScreenshotEditor {
             this.root.grab_key_focus();
             return Clutter.EVENT_STOP;
         }
+        if (this.colorPicker.actor.visible && this.colorPicker.hasKeyFocus()) {
+            if (symbol !== Clutter.KEY_Escape)
+                return Clutter.EVENT_PROPAGATE;
+            this.hidePopups();
+            return Clutter.EVENT_STOP;
+        }
         // PrtSc again while the editor is open: choose a new area on the same frozen screen.
         if (symbol === Clutter.KEY_Print) {
             this.reselect();
             return Clutter.EVENT_STOP;
         }
         if (symbol === Clutter.KEY_Escape) {
-            if (this.palette.visible || this.widthPicker.visible)
+            if (this.palette.visible || this.widthPicker.visible || this.colorPicker.actor.visible)
                 this.hidePopups();
             else if (this.selected)
                 this.select(null);

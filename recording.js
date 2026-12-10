@@ -4,6 +4,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {AreaPicker} from './area.js';
 import {RecordingEffects} from './effects.js';
 import {HELPER_FLAGS, HelperProcesses} from './helper.js';
+import {RecordTargetPicker} from './record-picker.js';
 import {SourcePicker} from './source-picker.js';
 
 function bufferSize(window) {
@@ -22,6 +23,7 @@ export class Recorder {
         this.onChange = onChange;
         this.picker = new AreaPicker();
         this.sourcePicker = new SourcePicker();
+        this.targetPicker = new RecordTargetPicker();
         this.helpers = new HelperProcesses();
         this.cancellable = new Gio.Cancellable();
         this.recording = null;
@@ -65,12 +67,13 @@ export class Recorder {
     }
 
     async start(monitorsOnly) {
-        const selection = await this.sourcePicker.select(monitorsOnly);
+        // The recording shortcut picks a monitor; the menu lets you click a window, a screen or drag an area.
+        const selection = monitorsOnly ? await this.sourcePicker.select(true) : await this.targetPicker.pick();
         if (!selection || this.cancellable.is_cancelled())
             return;
         const {mode, window} = selection;
         let bounds = selection.bounds;
-        if (mode === 'Area') {
+        if (mode === 'Area' && !bounds) {
             bounds = await this.picker.pick();
             if (!bounds || this.cancellable.is_cancelled())
                 return;
@@ -189,6 +192,7 @@ export class Recorder {
     destroy() {
         this.cancellable.cancel();
         this.sourcePicker.close();
+        this.targetPicker.close();
         this.picker.destroy();
         this.helpers.stopAll();
         if (this.recording)
