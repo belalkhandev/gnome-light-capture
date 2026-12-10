@@ -104,6 +104,18 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
   Moving the area clears what you drew; `Ctrl` + `Z` brings it back.
 - Undo and redo, a size readout and a dimmed background outside the area.
   The toolbar follows the system accent color (GNOME 47 and later).
+- Click a window to select exactly its frame, or double-click to select the whole monitor.
+- A magnifier shows the pixels under the pointer 8× larger while you select or resize (`Z` turns it on or off).
+- Select tool: click one drawing to move it or delete it without undoing the others.
+- Pin a screenshot to the screen: it floats above your windows. Drag it to move it, scroll to resize it,
+  and use its × button to close it.
+- Copy the text in the area to the clipboard, read on your computer with Tesseract
+  (`sudo apt install tesseract-ocr`; the button only shows when it is installed).
+- Take a screenshot after a 3, 5 or 10 second delay from the top bar menu, for tooltips and menus
+  that close when you press a key. The countdown shows next to the top bar icon.
+- Repeat the last area with `Shift` + `Print`, for before and after shots.
+- The saved notification has Open folder, Edit again (with your drawings) and Delete buttons.
+- The chosen color and line width are remembered.
 - Record a whole monitor, a single window or a dragged area to `Videos/Screencasts` as MP4 (H.264)
   at the full native resolution and 30 frames per second.
 - With more than one monitor, each screen shows its number while you choose which one to record.
@@ -117,6 +129,7 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
 | --- | --- |
 | `Print` | Select an area and open the editor (replaces the GNOME screenshot UI on the desktop; it is restored when the extension is disabled) |
 | `Ctrl` + `Print` | Select an area, copy and save it without the editor |
+| `Shift` + `Print` | Open the editor on the last area again (replaces GNOME's instant full-screen shot on the desktop; it is restored when the extension is disabled) |
 | `Ctrl` + `Shift` + `Print` | Start recording a monitor, or stop the running recording (screen, window or area) |
 | `Ctrl` + `Alt` + `Print` | Pause or resume the running recording; the paused time is left out of the video |
 
@@ -126,11 +139,15 @@ In the screenshot editor:
 | --- | --- |
 | `Ctrl` + `C` | Copy the selected area to the clipboard and close the editor |
 | `Ctrl` + `S` | Save the selected area to `Pictures/Screenshots`, copy it and close the editor |
+| `Shift` + `Ctrl` + `C` | Copy the text in the area (needs Tesseract) |
+| `Ctrl` + `P` | Pin the area to the screen |
 | `Ctrl` + `Z` / `Shift` + `Ctrl` + `Z` | Undo / redo |
 | `H` | Hand: drag to move the selected area |
+| `V` | Select: click a drawing, drag to move it, `Delete` to remove it |
+| `Z` | Turn the magnifier on or off |
 | `P`, `M`, `L`, `A`, `R`, `E`, `T`, `N`, `B` | Pen, highlighter, line, arrow, rectangle, ellipse, text, numbered step, blur |
 | `C`, `W` | Choose the color or the line width |
-| Arrow keys | Move the area by 1 px, or 10 px with `Shift` |
+| Arrow keys | Move the area (or the selected drawing) by 1 px, or 10 px with `Shift` |
 | `Esc` | Close the editor without saving |
 
 Hover over a toolbar button to see its name and shortcut.

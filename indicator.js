@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
@@ -9,10 +10,22 @@ class Indicator extends PanelMenu.Button {
         super(0, 'Light Capture');
         this.settings = settings;
         this.settingsHandlers = [];
+        const box = new St.BoxLayout();
         this.icon = new St.Icon({icon_name: 'camera-photo-symbolic', style_class: 'system-status-icon'});
-        this.add_child(this.icon);
+        box.add_child(this.icon);
+        this.countdownLabel = new St.Label({style_class: 'lc-countdown', visible: false,
+            y_align: Clutter.ActorAlign.CENTER});
+        box.add_child(this.countdownLabel);
+        this.add_child(box);
         this.menu.addAction('Drag to screenshot', () => actions.screenshot(false));
         this.menu.addAction('Edit area screenshot', () => actions.screenshot(true));
+        this.menu.addAction('Repeat last area', () => actions.repeat());
+        this.delayMenu = new PopupMenu.PopupSubMenuMenuItem('Screenshot after a delay');
+        for (const seconds of [3, 5, 10])
+            this.delayMenu.menu.addAction(`In ${seconds} seconds`, () => actions.delay(seconds));
+        this.menu.addMenuItem(this.delayMenu);
+        this.cancelDelayItem = this.menu.addAction('Cancel countdown', () => actions.cancelDelay());
+        this.cancelDelayItem.visible = false;
         this.addSwitch('Screenshot shutter sound', 'shutter-sound');
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this.recordingSwitches = [
@@ -37,6 +50,13 @@ class Indicator extends PanelMenu.Button {
         }));
         this.menu.addMenuItem(item);
         return item;
+    }
+
+    setCountdown(left) {
+        this.countdownLabel.text = String(left);
+        this.countdownLabel.visible = left > 0;
+        this.cancelDelayItem.visible = left > 0;
+        this.delayMenu.visible = left === 0;
     }
 
     setRecording(active, paused) {
