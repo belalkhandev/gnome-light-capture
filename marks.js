@@ -28,7 +28,7 @@ function freehand(cr, points) {
 }
 
 export function stepRadius(thickness) {
-    return 11 + thickness * 1.5;
+    return (11 + thickness * 1.5) * 0.8;
 }
 
 // Paints the marks drawn with cairo. Blur and Text marks are actors, see editor.js.
