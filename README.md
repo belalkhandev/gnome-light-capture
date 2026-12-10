@@ -95,9 +95,15 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
 ## Features
 
 - Drag over an area to copy it to the clipboard and save it to `Pictures/Screenshots`.
-- Edit an area screenshot before copying or saving it: freehand, ellipse, arrow, rectangle and text,
-  with a color picker and a 1, 2, 3, 5 or 8 px stroke width that is remembered.
-  The selection can be resized from its corners.
+- The screen is frozen the moment you press the shortcut, so open menus and popups
+  (like a web app's "More" menu) stay in the screenshot.
+- Edit an area screenshot before copying or saving it: pen, highlighter, line, arrow, rectangle,
+  ellipse, text, numbered steps and blur (to hide private details), with a color picker and
+  a 1, 2, 3, 5 or 8 px line width. The width starts at 2 px and is remembered.
+- Move the selected area with the hand tool or the arrow keys, and resize it from its corners or sides.
+  Moving the area clears what you drew; `Ctrl` + `Z` brings it back.
+- Undo and redo, a size readout and a dimmed background outside the area.
+  The toolbar follows the system accent color (GNOME 47 and later).
 - Record a whole monitor, a single window or a dragged area to `Videos/Screencasts` as MP4 (H.264)
   at the full native resolution and 30 frames per second.
 - With more than one monitor, each screen shows its number while you choose which one to record.
@@ -120,7 +126,14 @@ In the screenshot editor:
 | --- | --- |
 | `Ctrl` + `C` | Copy the selected area to the clipboard and close the editor |
 | `Ctrl` + `S` | Save the selected area to `Pictures/Screenshots`, copy it and close the editor |
+| `Ctrl` + `Z` / `Shift` + `Ctrl` + `Z` | Undo / redo |
+| `H` | Hand: drag to move the selected area |
+| `P`, `M`, `L`, `A`, `R`, `E`, `T`, `N`, `B` | Pen, highlighter, line, arrow, rectangle, ellipse, text, numbered step, blur |
+| `C`, `W` | Choose the color or the line width |
+| Arrow keys | Move the area by 1 px, or 10 px with `Shift` |
 | `Esc` | Close the editor without saving |
+
+Hover over a toolbar button to see its name and shortcut.
 
 All recording and screenshot actions are also available from the camera icon in the top bar.
 

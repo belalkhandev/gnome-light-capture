@@ -1,0 +1,93 @@
+.lc-shade {
+  background-color: rgba(10, 6, 14, 0.45);
+}
+
+.lc-frame {
+  border: 1px solid white;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+
+.lc-handle {
+  background-color: white;
+  border: 2px solid white;
+  border-radius: 3px;
+}
+
+.lc-bar,
+.lc-popup {
+  background-color: rgba(28, 27, 31, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.lc-bar {
+  padding: 5px;
+  spacing: 2px;
+}
+
+.lc-popup {
+  padding: 8px;
+  spacing: 6px;
+}
+
+.lc-button {
+  border-radius: 8px;
+  color: #f1eff4;
+  padding: 0;
+}
+
+.lc-button:hover,
+.lc-width:hover {
+  background-color: rgba(255, 255, 255, 0.11);
+}
+
+.lc-button:focus,
+.lc-width:focus,
+.lc-swatch:focus {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+
+.lc-separator {
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.lc-swatch {
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+}
+
+.lc-width {
+  border-radius: 8px;
+}
+
+.lc-tooltip,
+.lc-badge,
+.lc-notice {
+  color: white;
+  font-weight: 500;
+}
+
+.lc-tooltip {
+  background-color: rgba(14, 13, 16, 0.95);
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 13px;
+}
+
+.lc-badge {
+  background-color: rgba(28, 27, 31, 0.9);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 13px;
+}
+
+.lc-notice {
+  background-color: rgba(28, 27, 31, 0.96);
+  border-radius: 99px;
+  padding: 8px 16px;
+  font-size: 14px;
+}
