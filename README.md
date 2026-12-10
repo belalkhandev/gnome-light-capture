@@ -104,11 +104,16 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
   Moving the area clears what you drew; `Ctrl` + `Z` brings it back.
 - Undo and redo, a size readout and a dimmed background outside the area.
   The toolbar follows the system accent color (GNOME 47 and later).
+- The toolbar starts with the main tools. The ⋯ button shows the rest (select, highlighter, line,
+  ellipse, numbered steps, blur, line width, redo, copy text and pin).
+- To choose a different area, drag outside the current one or press `Print` again.
+  Your drawings are cleared, and `Ctrl` + `Z` brings them back.
 - Click a window to select exactly its frame, or double-click to select the whole monitor.
+  This can be turned off in the settings, like the magnifier.
 - A magnifier shows the pixels under the pointer 8× larger while you select or resize (`Z` turns it on or off).
 - Select tool: click one drawing to move it or delete it without undoing the others.
-- Pin a screenshot to the screen: it floats above your windows. Drag it to move it, scroll to resize it,
-  and use its × button to close it.
+- Pin a screenshot to the screen: it floats above your windows. Drag it to move it and scroll to resize it.
+  Hovering shows two buttons: ⋮ opens Edit (add or change drawings), Copy text, Copy and Save, and × closes it.
 - Copy the text in the area to the clipboard, read on your computer with Tesseract
   (`sudo apt install tesseract-ocr`; the button only shows when it is installed).
 - Take a screenshot after a 3, 5 or 10 second delay from the top bar menu, for tooltips and menus
@@ -148,6 +153,7 @@ In the screenshot editor:
 | `P`, `M`, `L`, `A`, `R`, `E`, `T`, `N`, `B` | Pen, highlighter, line, arrow, rectangle, ellipse, text, numbered step, blur |
 | `C`, `W` | Choose the color or the line width |
 | Arrow keys | Move the area (or the selected drawing) by 1 px, or 10 px with `Shift` |
+| `Print` | Choose a new area on the same frozen screen |
 | `Esc` | Close the editor without saving |
 
 Hover over a toolbar button to see its name and shortcut.

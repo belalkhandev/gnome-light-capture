@@ -17,6 +17,9 @@ const COLORS = {Red: '#ff3b30', Amber: '#ffb020', Green: '#2fbf71', Blue: '#3d8b
 const WIDTHS = [1, 2, 3, 5, 8];
 const DRAWING_TOOLS = ['Pen', 'Highlighter', 'Line', 'Arrow', 'Rectangle', 'Ellipse', 'Text', 'Step', 'Blur'];
 const FREEHAND = new Set(['Pen', 'Highlighter']);
+// Shown when the toolbar is collapsed; the rest appear with the More button.
+const MAIN_BUTTONS = new Set(['Move', 'Pen', 'Arrow', 'Rectangle', 'Text', 'Color', 'Undo', 'More',
+    'Copy', 'Save', 'Close']);
 const ACTOR_TOOLS = new Set(['Blur', 'Text']);
 const LOUPE_SIZE = 128;
 const LOUPE_ZOOM = 8;
@@ -25,7 +28,7 @@ const LABELS = {
     Arrow: ['Arrow', 'A'], Rectangle: ['Rectangle', 'R'], Ellipse: ['Ellipse', 'E'], Text: ['Text', 'T'],
     Step: ['Numbered step', 'N'], Blur: ['Blur', 'B'], Color: ['Color', 'C'], Width: ['Line width', 'W'],
     Undo: ['Undo', 'Ctrl+Z'], Redo: ['Redo', 'Shift+Ctrl+Z'], CopyText: ['Copy text', 'Shift+Ctrl+C'],
-    Pin: ['Pin to screen', 'Ctrl+P'], Copy: ['Copy', 'Ctrl+C'],
+    Pin: ['Pin to screen', 'Ctrl+P'], More: ['More tools', ''], Copy: ['Copy', 'Ctrl+C'],
     Save: ['Save', 'Ctrl+S'], Close: ['Close', 'Esc'],
 };
 const KEYS = Object.fromEntries(Object.entries(LABELS)
@@ -168,24 +171,28 @@ export class ScreenshotEditor {
         this.bar = new St.BoxLayout({style_class: 'lc-bar'});
         this.chrome.add_child(this.bar);
         this.buttons = {};
-        this.addButton('Move', () => this.setTool('Move'));
-        this.addButton('Select', () => this.setTool('Select'));
-        this.addSeparator();
-        for (const tool of DRAWING_TOOLS)
-            this.addButton(tool, () => this.setTool(tool));
-        this.addSeparator();
-        this.addButton('Color', () => this.togglePopup(this.palette, 'Color'));
-        this.addButton('Width', () => this.togglePopup(this.widthPicker, 'Width'));
-        this.addSeparator();
-        this.addButton('Undo', () => this.history(this.undoStack, this.redoStack));
-        this.addButton('Redo', () => this.history(this.redoStack, this.undoStack));
-        this.addSeparator();
-        if (this.hasOcr)
-            this.addButton('CopyText', () => this.finish('text'));
-        this.addButton('Pin', () => this.finish('pin'));
-        this.addButton('Copy', () => this.finish('copy'));
-        this.addButton('Save', () => this.finish('save'));
-        this.addButton('Close', () => this.finish(false));
+        this.expanded = false;
+        this.groups = [
+            [['Move', () => this.setTool('Move')], ['Select', () => this.setTool('Select')]],
+            DRAWING_TOOLS.map(tool => [tool, () => this.setTool(tool)]),
+            [['Color', () => this.togglePopup(this.palette, 'Color')],
+                ['Width', () => this.togglePopup(this.widthPicker, 'Width')]],
+            [['Undo', () => this.history(this.undoStack, this.redoStack)],
+                ['Redo', () => this.history(this.redoStack, this.undoStack)]],
+            [...this.hasOcr ? [['CopyText', () => this.finish('text')]] : [], ['Pin', () => this.finish('pin')]],
+            [['More', () => this.setExpanded(!this.expanded)]],
+            [['Copy', () => this.finish('copy')], ['Save', () => this.finish('save')],
+                ['Close', () => this.finish(false)]],
+        ].map((items, i) => {
+            const separator = i ? new St.Widget({style_class: 'lc-separator', y_align: Clutter.ActorAlign.CENTER}) : null;
+            if (separator)
+                this.bar.add_child(separator);
+            const box = new St.BoxLayout({style_class: 'lc-group'});
+            this.bar.add_child(box);
+            for (const [name, action] of items)
+                this.addButton(name, action, box);
+            return {box, separator, names: items.map(([name]) => name)};
+        });
         this.buttons.Save.set_style(`background-color: ${rgba(this.accent, 0.35)};`);
 
         this.palette = new St.BoxLayout({style_class: 'lc-popup', visible: false});
@@ -232,7 +239,7 @@ export class ScreenshotEditor {
             e.type() === Clutter.EventType.KEY_PRESS ? this.key(e) : Clutter.EVENT_PROPAGATE);
     }
 
-    addButton(name, action) {
+    addButton(name, action, box) {
         let child;
         if (THEME_ICONS[name]) {
             child = new St.Icon({icon_name: THEME_ICONS[name], icon_size: 18});
@@ -251,8 +258,8 @@ export class ScreenshotEditor {
         const button = new St.Button({style_class: 'lc-button', accessible_name: label, can_focus: true,
             child, width: 36, height: 36});
         button.connect('clicked', action);
-        button.connect('notify::hover', () => this.hoverChanged(button, `${label}   ${key}`));
-        this.bar.add_child(button);
+        button.connect('notify::hover', () => this.hoverChanged(button, key ? `${label}   ${key}` : label));
+        box.add_child(button);
         this.buttons[name] = button;
     }
 
@@ -260,8 +267,25 @@ export class ScreenshotEditor {
         return this.tool === 'Move' || this.tool === 'Select' ? 'Pen' : this.tool;
     }
 
-    addSeparator() {
-        this.bar.add_child(new St.Widget({style_class: 'lc-separator', y_align: Clutter.ActorAlign.CENTER}));
+    setExpanded(expanded) {
+        this.expanded = expanded;
+        this.hidePopups();
+        this.updateToolbar();
+    }
+
+    // Collapsed, the bar shows the main buttons and the tool in use; More shows the rest.
+    updateToolbar() {
+        for (const {box, separator, names} of this.groups) {
+            for (const name of names)
+                this.buttons[name].visible = this.expanded || MAIN_BUTTONS.has(name) || name === this.tool;
+            box.visible = names.some(name => this.buttons[name].visible);
+            if (separator)
+                separator.visible = box.visible;
+        }
+        this.buttons.More.set_style(this.expanded ? 'background-color: rgba(255, 255, 255, 0.15);' : null);
+        this.buttons.More.accessible_name = this.expanded ? 'Fewer tools' : 'More tools';
+        if (this.root.get_parent())
+            this.layout();
     }
 
     open() {
@@ -429,6 +453,7 @@ export class ScreenshotEditor {
                 (value === this.color ? ' border-color: white; border-width: 3px;' : ''));
         }
         this.buttons.Color.child.queue_repaint();
+        this.updateToolbar();
     }
 
     setCursor(key) {
@@ -562,6 +587,8 @@ export class ScreenshotEditor {
     }
 
     windowAt(x, y) {
+        if (!this.settings.get_boolean('select-windows'))
+            return undefined;
         return this.windows.findLast(w => x >= w.x && x < w.x + w.width && y >= w.y && y < w.y + w.height);
     }
 
@@ -599,6 +626,23 @@ export class ScreenshotEditor {
         this.settings.set_boolean('show-magnifier', !this.settings.get_boolean('show-magnifier'));
         const [x, y] = global.get_pointer();
         this.updateLoupe(x, y);
+    }
+
+    // Back to choosing an area, keeping the frozen picture. Drawings are cleared, Ctrl+Z restores them.
+    reselect() {
+        this.commitText();
+        this.hidePopups();
+        this.select(null);
+        if (this.marks.length) {
+            this.snapshot();
+            this.marks = [];
+            this.renderInk();
+        }
+        this.area = null;
+        this.selecting = true;
+        this.tooltip.hide();
+        this.setCursor('crosshair');
+        this.layout();
     }
 
     commitSelection(area) {
@@ -728,8 +772,9 @@ export class ScreenshotEditor {
                     this.addBlur(mark);
                 this.canvas.queue_repaint();
             }
-        } else if (this.tool === 'Select') {
+        } else {
             this.select(null);
+            this.drag = {select: true, outside: true, fixedX: x, fixedY: y, moved: false};
         }
         return Clutter.EVENT_STOP;
     }
@@ -750,6 +795,8 @@ export class ScreenshotEditor {
             const {fixedX, fixedY} = this.drag;
             if (!this.drag.moved && Math.hypot(x - fixedX, y - fixedY) < 4)
                 return Clutter.EVENT_STOP;
+            if (!this.drag.moved && this.drag.outside)
+                this.reselect();
             this.drag.moved = true;
             this.windowHover.hide();
             const edgeX = clamp(x, 0, W), edgeY = clamp(y, 0, H);
@@ -807,7 +854,9 @@ export class ScreenshotEditor {
         this.drag = null;
         if (!drag)
             return Clutter.EVENT_PROPAGATE;
-        if (drag.select) {
+        if (drag.select && drag.outside && !drag.moved) {
+            return Clutter.EVENT_STOP;
+        } else if (drag.select) {
             if (drag.moved && this.area.width >= 4 && this.area.height >= 4) {
                 this.commitSelection(this.area);
             } else if (!drag.moved) {
@@ -858,6 +907,11 @@ export class ScreenshotEditor {
             this.entry.destroy();
             this.entry = null;
             this.root.grab_key_focus();
+            return Clutter.EVENT_STOP;
+        }
+        // PrtSc again while the editor is open: choose a new area on the same frozen screen.
+        if (symbol === Clutter.KEY_Print) {
+            this.reselect();
             return Clutter.EVENT_STOP;
         }
         if (symbol === Clutter.KEY_Escape) {
@@ -917,6 +971,8 @@ export class ScreenshotEditor {
         const name = KEYS[letter];
         if (!name || !this.buttons[name])
             return Clutter.EVENT_PROPAGATE;
+        if (name === 'Width' && !this.buttons.Width.visible)
+            this.setExpanded(true);
         this.buttons[name].emit('clicked', 1);
         return Clutter.EVENT_STOP;
     }

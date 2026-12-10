@@ -64,6 +64,13 @@ export function paintToolIcon(cr, name, color = '#ff3b30') {
         line(8.5, 8.5, 15.5, 8.5);
         line(12, 8.5, 12, 16);
         break;
+    case 'More':
+        for (const x of [6, 12, 18]) {
+            cr.newSubPath();
+            cr.arc(x, 12, 1.6, 0, Math.PI * 2);
+        }
+        cr.fill();
+        return;
     case 'Pen':
         line(15.5, 4.5, 19.5, 8.5, 9, 19, 4, 20, 5, 15);
         cr.closePath();

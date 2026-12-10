@@ -161,7 +161,8 @@ export class Screenshots {
         return this.run(() => this.capture({...last, edit: true}));
     }
 
-    async capture({edit, area = null, marks = [], content = null, scale = 1}) {
+    // pin: when editing a pinned screenshot, the pin to update with the result.
+    async capture({edit, area = null, marks = [], content = null, scale = 1, pin = null}) {
         // Freeze the screen before taking the input, so open menus and popups stay in the picture.
         const shooter = new Shell.Screenshot();
         let windows = [];
@@ -171,50 +172,87 @@ export class Screenshots {
             if (this.cancellable.is_cancelled())
                 return;
         }
-        this.editor = new ScreenshotEditor(content, scale, this.settings, {edit, windows, area, marks});
-        const action = await this.editor.open();
-        if (!action || this.cancellable.is_cancelled())
-            return;
-        const chosen = {...this.editor.area};
-        const last = {content, scale, area: chosen, marks: JSON.parse(JSON.stringify(this.editor.marks))};
-        let output = content, outputScale = scale;
-        if (edit) {
-            [output, outputScale] = await shooter.screenshot_stage_to_content();
-            if (this.cancellable.is_cancelled())
+        pin?.hide();
+        try {
+            this.editor = new ScreenshotEditor(content, scale, this.settings, {edit, windows, area, marks});
+            const action = await this.editor.open();
+            if (!action || this.cancellable.is_cancelled())
                 return;
+            const chosen = {...this.editor.area};
+            const last = {content, scale, area: chosen, marks: JSON.parse(JSON.stringify(this.editor.marks))};
+            let output = content, outputScale = scale;
+            if (edit) {
+                [output, outputScale] = await shooter.screenshot_stage_to_content();
+                if (this.cancellable.is_cancelled())
+                    return;
+            }
+            this.closeEditor();
+            this.last = last;
+            this.settings.set_value('last-area',
+                new GLib.Variant('ai', [chosen.x, chosen.y, chosen.width, chosen.height].map(Math.round)));
+            if (action === 'text') {
+                await this.readText(content, chosen, scale);
+                return;
+            }
+            const shot = {output, scale: outputScale, area: chosen, last};
+            if (pin)
+                pin.update(shot);
+            else if (action === 'pin')
+                this.addPin(shot);
+            if (action !== 'pin')
+                await this.deliver(action, shot);
+        } finally {
+            pin?.show();
         }
-        this.closeEditor();
-        this.last = last;
-        this.settings.set_value('last-area',
-            new GLib.Variant('ai', [chosen.x, chosen.y, chosen.width, chosen.height].map(Math.round)));
-        if (action === 'text') {
-            await this.readText(content, chosen, scale);
-            return;
+    }
+
+    addPin(shot) {
+        const pin = new Pin(shot, {
+            edit: target => this.run(() => this.capture({...target.shot.last, edit: true, pin: target})),
+            text: GLib.find_program_in_path('tesseract')
+                ? target => this.readText(target.shot.last.content, target.shot.last.area, target.shot.last.scale)
+                : null,
+            copy: target => this.deliver('copy', target.shot),
+            save: target => this.deliver('save', target.shot),
+        }, () => this.pins.delete(pin));
+        this.pins.add(pin);
+    }
+
+    // Copies the shot to the clipboard and, for 'save', also writes it to Pictures/Screenshots.
+    async deliver(action, {output, scale, area, last}) {
+        try {
+            const bytes = await encodePng(output.get_texture(), area, scale);
+            St.Clipboard.get_default().set_content(St.ClipboardType.CLIPBOARD, 'image/png', bytes);
+            if (this.settings.get_boolean('shutter-sound'))
+                global.display.get_sound_player().play_from_theme('screen-capture', 'Screenshot taken', null);
+            const lockdown = new Gio.Settings({schema_id: 'org.gnome.desktop.lockdown'});
+            if (action === 'copy' || lockdown.get_boolean('disable-save-to-disk')) {
+                this.notify('Screenshot copied', 'You can paste it from the clipboard.', {last});
+                return;
+            }
+            const pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.get_home_dir();
+            const folder = Gio.File.new_for_path(GLib.build_filenamev([pictures, 'Screenshots']));
+            await makeDirectory(folder, this.cancellable);
+            const time = GLib.DateTime.new_now_local().format('%Y%m%d-%H%M%S');
+            const file = folder.get_child(`Screenshot-${time}-${GLib.uuid_string_random().slice(0, 8)}.png`);
+            await saveBytes(file, bytes, this.cancellable);
+            this.notify('Screenshot copied and saved', file.get_basename(), {file, last});
+        } catch (error) {
+            if (!this.cancellable.is_cancelled())
+                Main.notifyError('Screenshot', error.message);
         }
-        if (action === 'pin') {
-            const pin = new Pin(output, chosen, () => this.pins.delete(pin));
-            this.pins.add(pin);
-            return;
-        }
-        const bytes = await encodePng(output.get_texture(), chosen, outputScale);
-        St.Clipboard.get_default().set_content(St.ClipboardType.CLIPBOARD, 'image/png', bytes);
-        if (this.settings.get_boolean('shutter-sound'))
-            global.display.get_sound_player().play_from_theme('screen-capture', 'Screenshot taken', null);
-        const lockdown = new Gio.Settings({schema_id: 'org.gnome.desktop.lockdown'});
-        if (action === 'copy' || lockdown.get_boolean('disable-save-to-disk')) {
-            this.notify('Screenshot copied', 'You can paste it from the clipboard.', {last});
-            return;
-        }
-        const pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.get_home_dir();
-        const folder = Gio.File.new_for_path(GLib.build_filenamev([pictures, 'Screenshots']));
-        await makeDirectory(folder, this.cancellable);
-        const time = GLib.DateTime.new_now_local().format('%Y%m%d-%H%M%S');
-        const file = folder.get_child(`Screenshot-${time}-${GLib.uuid_string_random().slice(0, 8)}.png`);
-        await saveBytes(file, bytes, this.cancellable);
-        this.notify('Screenshot copied and saved', file.get_basename(), {file, last});
     }
 
     async readText(content, area, scale) {
+        try {
+            await this.recognize(content, area, scale);
+        } catch (error) {
+            if (!this.cancellable.is_cancelled())
+                Main.notifyError('Copy text', error.message);
+        }
+    }
+
+    async recognize(content, area, scale) {
         const bytes = await encodePng(content.get_texture(), area, scale);
         const [file, stream] = Gio.File.new_tmp('light-capture-XXXXXX.png');
         stream.close(null);

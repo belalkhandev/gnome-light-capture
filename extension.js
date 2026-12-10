@@ -51,12 +51,17 @@ export default class LightCapture extends Extension {
         Main.wm.addKeybinding('pause-recording', this.settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL, () => this.recorder.togglePause());
         bindShellKey('show-screenshot-ui', () => {
-            if (Main.actionMode === Shell.ActionMode.NORMAL)
+            // Pressed again while choosing or editing: start a new selection on the same frozen screen.
+            if (this.screenshots.editor)
+                this.screenshots.editor.reselect();
+            else if (Main.actionMode === Shell.ActionMode.NORMAL)
                 this.screenshots.take(true);
             else
                 showScreenshotUI();
         });
         bindShellKey('screenshot', () => {
+            if (this.screenshots.editor)
+                return;
             if (Main.actionMode === Shell.ActionMode.NORMAL)
                 this.screenshots.repeat();
             else
