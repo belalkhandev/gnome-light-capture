@@ -125,6 +125,29 @@ export function paintToolIcon(cr, name, color = '#ff3b30') {
         cr.restore();
         roundRect(4, 4, 16, 16, 2);
         break;
+    case 'AutoBlur':
+        cr.save();
+        cr.translate(1, 5);
+        cr.scale(0.75, 0.75);
+        roundRect(4, 4, 16, 16, 2);
+        cr.clip();
+        for (let i = 0; i < 4; i++) {
+            for (let j = 0; j < 4; j++) {
+                if ((i + j) % 2)
+                    cr.rectangle(4 + i * 4, 4 + j * 4, 4, 4);
+            }
+        }
+        cr.fill();
+        cr.restore();
+        cr.save();
+        cr.translate(1, 5);
+        cr.scale(0.75, 0.75);
+        roundRect(4, 4, 16, 16, 2);
+        cr.restore();
+        cr.stroke();
+        line(18.5, 2, 18.5, 9);
+        line(15, 5.5, 22, 5.5);
+        break;
     case 'Color':
         cr.moveTo(12, 3.5);
         cr.curveTo(10, 6.8, 6, 10.3, 6, 14);

@@ -142,6 +142,9 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
 - Select tool: click one drawing to move it or delete it without undoing the others.
 - Pin a screenshot to the screen: it floats above your windows. Drag it to move it and scroll to resize it.
   Hovering shows two buttons: ⋮ opens Edit (add or change drawings), Copy text, Copy and Save, and × closes it.
+- Blur private details automatically: one click (or `Shift` + `B`) finds email addresses, phone numbers and
+  card numbers in the area and blurs them. Names, dates and amounts stay readable, and `Ctrl` + `Z` undoes it.
+  Uses Tesseract, on your computer.
 - Copy the text in the area to the clipboard, read on your computer with Tesseract
   (`sudo apt install tesseract-ocr`; the button only shows when it is installed).
 - Take a screenshot after a 3, 5 or 10 second delay from the top bar menu, for tooltips and menus
@@ -190,6 +193,7 @@ In the screenshot editor:
 | `Ctrl` + `S` | Save the selected area to `Pictures/Screenshots`, copy it and close the editor |
 | `Shift` + `Ctrl` + `C` | Copy the text in the area (needs Tesseract) |
 | `Ctrl` + `P` | Pin the area to the screen |
+| `Shift` + `B` | Blur email addresses, phone numbers and card numbers (needs Tesseract) |
 | `Ctrl` + `Z` / `Shift` + `Ctrl` + `Z` | Undo / redo |
 | `H` | Hand: drag to move the selected area |
 | `V` | Select: click a drawing, drag to move it, `Delete` to remove it |

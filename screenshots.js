@@ -6,6 +6,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import {ScreenshotEditor} from './editor.js';
+import {ocr} from './ocr.js';
 import {Pin} from './pin.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async');
@@ -253,26 +254,14 @@ export class Screenshots {
     }
 
     async recognize(content, area, scale) {
-        const bytes = await encodePng(content.get_texture(), area, scale);
-        const [file, stream] = Gio.File.new_tmp('light-capture-XXXXXX.png');
-        stream.close(null);
-        try {
-            await saveBytes(file, bytes, this.cancellable);
-            const proc = Gio.Subprocess.new(['tesseract', file.get_path(), 'stdout'],
-                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
-            const [stdout, stderr] = await proc.communicate_utf8_async(null, this.cancellable);
-            if (!proc.get_successful())
-                throw new Error(stderr.trim().split('\n').at(-1) || 'Tesseract could not read the area');
-            const text = stdout.replace(/\f/g, '').trim();
-            if (!text) {
-                this.notify('No text found', 'No text could be read in that area.');
-                return;
-            }
-            St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
-            this.notify('Text copied', text.length > 200 ? `${text.slice(0, 199)}…` : text);
-        } finally {
-            file.delete_async(GLib.PRIORITY_DEFAULT, null, null);
+        const {text: raw} = await ocr(content, area, scale, 'txt', this.cancellable);
+        const text = raw.replace(/\f/g, '').trim();
+        if (!text) {
+            this.notify('No text found', 'No text could be read in that area.');
+            return;
         }
+        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
+        this.notify('Text copied', text.length > 200 ? `${text.slice(0, 199)}…` : text);
     }
 
     getSource() {

@@ -8,6 +8,7 @@ import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ColorPicker, isHexColor} from './color-picker.js';
 import {paintMark, stepRadius} from './marks.js';
+import {findPrivate, hasTesseract} from './ocr.js';
 import {hexToRgb, paintToolIcon} from './tool-icons.js';
 
 const shellMajor = parseInt(Config.PACKAGE_VERSION.split('.')[0]);
@@ -26,7 +27,7 @@ const LOUPE_SIZE = 128;
 const LOUPE_ZOOM = 8;
 const LABELS = {
     Move: ['Move', 'H'], Select: ['Select', 'V'], Pen: ['Pen', 'P'], Highlighter: ['Highlighter', 'M'], Line: ['Line', 'L'],
-    Arrow: ['Arrow', 'A'], Rectangle: ['Rectangle', 'R'], Ellipse: ['Ellipse', 'E'], Text: ['Text', 'T'],
+    Arrow: ['Arrow', 'A'], Rectangle: ['Rectangle', 'R'], Ellipse: ['Ellipse', 'E'], Text: ['Text', 'T'], AutoBlur: ['Blur private details', 'Shift+B'],
     Step: ['Numbered step', 'N'], Blur: ['Blur', 'B'], Color: ['Color', 'C'], Width: ['Line width', 'W'],
     Undo: ['Undo', 'Ctrl+Z'], Redo: ['Redo', 'Shift+Ctrl+Z'], CopyText: ['Copy text', 'Shift+Ctrl+C'],
     Pin: ['Pin to screen', 'Ctrl+P'], More: ['More tools', ''], Copy: ['Copy', 'Ctrl+C'],
@@ -102,7 +103,8 @@ export class ScreenshotEditor {
         const savedColor = settings.get_string('stroke-color');
         this.color = isHexColor(savedColor) ? savedColor.toLowerCase() : COLORS.Red;
         this.tool = 'Pen';
-        this.hasOcr = GLib.find_program_in_path('tesseract') !== null;
+        this.hasOcr = hasTesseract();
+        this.content = content;
 
         this.root = new St.Widget({...this.size, reactive: true, can_focus: true});
         this.background = new Clutter.Actor({...this.size, content,
@@ -175,7 +177,8 @@ export class ScreenshotEditor {
         this.expanded = false;
         this.groups = [
             [['Move', () => this.setTool('Move')], ['Select', () => this.setTool('Select')]],
-            DRAWING_TOOLS.map(tool => [tool, () => this.setTool(tool)]),
+            [...DRAWING_TOOLS.map(tool => [tool, () => this.setTool(tool)]),
+                ...this.hasOcr ? [['AutoBlur', () => this.autoBlur()]] : []],
             [['Color', () => this.togglePopup(this.palette, 'Color')],
                 ['Width', () => this.togglePopup(this.widthPicker, 'Width')]],
             [['Undo', () => this.history(this.undoStack, this.redoStack)],
@@ -700,6 +703,42 @@ export class ScreenshotEditor {
         this.layout();
     }
 
+    // Finds email addresses, phone numbers and card numbers in the area with OCR and blurs them.
+    // The blur boxes are ordinary marks: undo, move or delete them like any other.
+    async autoBlur() {
+        if (this.autoBlurring || !this.area || this.selecting)
+            return;
+        this.autoBlurring = true;
+        this.commitText();
+        this.showNotice('Looking for private details…');
+        try {
+            const found = await findPrivate(this.content, this.area, this.scale);
+            if (this.closed)
+                return;
+            if (!found.length) {
+                this.showNotice('No email addresses, phone numbers or card numbers found');
+                return;
+            }
+            this.snapshot();
+            for (const {rect} of found) {
+                const mark = {tool: 'Blur', color: this.color, thickness: this.thickness,
+                    points: [[rect.x, rect.y], [rect.x + rect.width, rect.y + rect.height]]};
+                this.marks.push(mark);
+            }
+            this.renderInk();
+            const counts = {};
+            for (const {kind} of found)
+                counts[kind] = (counts[kind] ?? 0) + 1;
+            this.showNotice(`Blurred ${Object.entries(counts)
+                .map(([kind, n]) => `${n} ${kind}${n > 1 ? 's' : ''}`).join(', ')}. Ctrl+Z undoes it`);
+        } catch (error) {
+            if (!this.closed)
+                this.showNotice(`Could not read the text: ${error.message}`);
+        } finally {
+            this.autoBlurring = false;
+        }
+    }
+
     commitSelection(area) {
         const left = Math.max(0, area.x), top = Math.max(0, area.y);
         this.area = {x: left, y: top,
@@ -1029,6 +1068,10 @@ export class ScreenshotEditor {
             this.layout();
             return Clutter.EVENT_STOP;
         }
+        if (letter === 'b' && shift && this.hasOcr) {
+            this.autoBlur();
+            return Clutter.EVENT_STOP;
+        }
         const name = KEYS[letter];
         if (!name || !this.buttons[name])
             return Clutter.EVENT_PROPAGATE;
@@ -1050,6 +1093,7 @@ export class ScreenshotEditor {
     }
 
     close() {
+        this.closed = true;
         this.finish(false);
         for (const id of this.timeouts)
             GLib.Source.remove(id);
