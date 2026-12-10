@@ -26,6 +26,10 @@
   spacing: 2px;
 }
 
+.lc-group {
+  spacing: 2px;
+}
+
 .lc-popup {
   padding: 8px;
   spacing: 6px;
@@ -126,6 +130,21 @@
 
 .lc-pin-close:hover {
   background-color: rgba(60, 58, 66, 0.95);
+}
+
+.lc-pin-controls {
+  spacing: 6px;
+}
+
+.lc-pin-action {
+  border-radius: 8px;
+  padding: 6px 12px;
+  color: #f1eff4;
+  font-size: 13px;
+}
+
+.lc-pin-action:hover {
+  background-color: rgba(255, 255, 255, 0.11);
 }
 
 .lc-countdown {

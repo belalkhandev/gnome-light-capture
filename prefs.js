@@ -22,6 +22,7 @@ export default class LightCapturePreferences extends ExtensionPreferences {
         }
         const screenshots = group('Screenshots');
         toggle(screenshots, 'shutter-sound', 'Play shutter sound');
+        toggle(screenshots, 'select-windows', 'Click a window to select it');
         toggle(screenshots, 'show-magnifier', 'Show magnifier while selecting');
         const recording = group('Recordings');
         recording.description = 'Changes apply when you start a recording.';
