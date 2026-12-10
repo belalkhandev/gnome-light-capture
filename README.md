@@ -155,9 +155,10 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
 - Choose the video quality (Standard, High or Best) and the frame rate (30 or 60 fps) in the settings.
 - Reduce background noise in the microphone (Off, Low, Medium or High) with WebRTC noise suppression,
   which also filters out low rumble. It runs on your computer and needs `gstreamer1.0-plugins-bad`.
-- Record to `Videos/Screencasts` as MP4 (H.264) at the full native resolution. After "Start recording"
-  in the top bar menu, click a window to record it, click the desktop (or the Whole screen button) to record
-  that screen, or drag to record an area. `Esc` cancels.
+- Record to `Videos/Screencasts` as MP4 (H.264) at the full native resolution. "Start recording" in the
+  top bar menu opens a bar with Screen, Window and Area (or press `S`, `W`, `A`): click a screen, click a window,
+  or drag an area. The choice stays outlined, and recording starts when you press Start recording (or `Enter`).
+  You can choose again before starting; `Esc` cancels.
 - `Ctrl` + `Shift` + `Print` records a whole monitor right away; with more than one monitor,
   each screen shows its number while you choose.
 - Pause and resume a recording from the top bar menu or with `Ctrl` + `Alt` + `Print`.

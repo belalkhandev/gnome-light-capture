@@ -224,3 +224,23 @@
 .lc-color-use {
   color: white;
 }
+
+.lc-record-hover {
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 6px;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.lc-pin-action:checked {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.lc-record-start {
+  background-color: #e01b24;
+  color: white;
+  font-weight: bold;
+}
+
+.lc-record-start:hover {
+  background-color: #f0313a;
+}
