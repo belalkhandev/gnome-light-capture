@@ -1,6 +1,7 @@
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Gst from 'gi://Gst?version=1.0';
 import Gtk from 'gi://Gtk';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
@@ -20,6 +21,27 @@ export default class LightCapturePreferences extends ExtensionPreferences {
             settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
             return row;
         }
+        function choice(section, key, title, options, subtitle = '') {
+            const row = new Adw.ComboRow({title, subtitle,
+                model: Gtk.StringList.new(options.map(([, label]) => label))});
+            const values = options.map(([value]) => value);
+            const read = () => {
+                const value = typeof values[0] === 'number' ? settings.get_int(key) : settings.get_string(key);
+                row.selected = Math.max(0, values.indexOf(value));
+            };
+            read();
+            row.connect('notify::selected', () => {
+                const value = values[row.selected];
+                if (typeof value === 'number')
+                    settings.set_int(key, value);
+                else
+                    settings.set_string(key, value);
+            });
+            const handler = settings.connect(`changed::${key}`, read);
+            row.connect('destroy', () => settings.disconnect(handler));
+            section.add(row);
+            return row;
+        }
         const screenshots = group('Screenshots');
         toggle(screenshots, 'shutter-sound', 'Play shutter sound');
         toggle(screenshots, 'select-windows', 'Click a window to select it');
@@ -28,6 +50,19 @@ export default class LightCapturePreferences extends ExtensionPreferences {
         recording.description = 'Changes apply when you start a recording.';
         toggle(recording, 'record-mic', 'Record microphone');
         toggle(recording, 'show-cursor', 'Include mouse pointer');
+        choice(recording, 'video-quality', 'Video quality', [
+            ['standard', 'Standard'], ['high', 'High'], ['best', 'Best'],
+        ], 'Higher quality keeps text sharper when things move, and makes bigger files.');
+        choice(recording, 'video-framerate', 'Frame rate', [[30, '30 fps'], [60, '60 fps']],
+            '60 fps is smoother, and uses more CPU and disk space.');
+        const noise = choice(recording, 'noise-reduction', 'Reduce background noise', [
+            ['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'],
+        ], 'Cleans up fan, hum and hiss in the microphone.');
+        Gst.init(null);
+        if (!Gst.ElementFactory.find('webrtcdsp')) {
+            noise.sensitive = false;
+            noise.subtitle = 'Install gstreamer1.0-plugins-bad to reduce microphone noise.';
+        }
         const clicks = toggle(recording, 'click-sound', 'Add click sounds to video');
         if (!GLib.find_program_in_path('ffmpeg')) {
             clicks.sensitive = false;

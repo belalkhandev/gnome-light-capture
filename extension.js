@@ -41,9 +41,11 @@ export default class LightCapture extends Extension {
             cancelDelay: () => this.screenshots.cancelCountdown(),
             record: () => this.recorder.toggle(),
             pause: () => this.recorder.togglePause(),
+            elapsed: () => this.recorder?.elapsed ?? 0,
             preferences: () => this.openPreferences(),
         });
         Main.panel.addToStatusArea(this.uuid, this.indicator);
+        Main.panel.addToStatusArea(`${this.uuid}-recording`, this.indicator.recordingItem);
         Main.wm.addKeybinding('quick-area-screenshot', this.settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL, () => this.screenshots.take(false));
         Main.wm.addKeybinding('record-monitor', this.settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,

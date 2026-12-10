@@ -15,5 +15,17 @@
     <key name="click-sound" type="b"><default>false</default></key>
     <key name="record-mic" type="b"><default>false</default></key>
     <key name="show-cursor" type="b"><default>true</default></key>
+    <key name="video-quality" type="s">
+      <choices><choice value="standard"/><choice value="high"/><choice value="best"/></choices>
+      <default>'high'</default>
+    </key>
+    <key name="video-framerate" type="i">
+      <range min="30" max="60"/>
+      <default>30</default>
+    </key>
+    <key name="noise-reduction" type="s">
+      <choices><choice value="off"/><choice value="low"/><choice value="medium"/><choice value="high"/></choices>
+      <default>'medium'</default>
+    </key>
   </schema>
 </schemalist>
