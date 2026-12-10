@@ -9,7 +9,8 @@ const shellMajor = parseInt(Config.PACKAGE_VERSION.split('.')[0]);
 const FRAME_GAP = 6;
 
 // Big 3, 2, 1 in the middle of a monitor before recording starts. Resolves false when Esc cancels it.
-export function countdown(seconds, monitor) {
+// onStart receives a function that cancels it, for when the extension is turned off meanwhile.
+export function countdown(seconds, monitor, onStart = () => {}) {
     if (seconds <= 0)
         return Promise.resolve(true);
     return new Promise(resolve => {
@@ -33,7 +34,11 @@ export function countdown(seconds, monitor) {
             box.set_position(Math.round(monitor.x + (monitor.width - width) / 2),
                 Math.round(monitor.y + (monitor.height - height) / 2));
         };
+        let ended = false;
         const end = result => {
+            if (ended)
+                return;
+            ended = true;
             if (timer)
                 GLib.Source.remove(timer);
             timer = 0;
@@ -52,6 +57,7 @@ export function countdown(seconds, monitor) {
                 GLib.Source.remove(timer);
             timer = 0;
         });
+        onStart(() => end(false));
         show();
         timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
             left--;

@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async');
+Gio._promisify(Gio.File.prototype, 'replace_contents_bytes_async', 'replace_contents_finish');
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const NUMBER = /\+?\d[\d ().-]{5,}\d/g;
@@ -27,10 +28,12 @@ export async function ocr(content, area, scale, format = 'txt', cancellable = nu
     const image = zoom > 1
         ? pixbuf.scale_simple(pixbuf.width * zoom, pixbuf.height * zoom, GdkPixbuf.InterpType.BILINEAR)
         : pixbuf;
-    const [file, io] = Gio.File.new_tmp('light-capture-XXXXXX.png');
-    io.close(null);
+    const [, png] = image.save_to_bufferv('png', [], []);
+    const file = Gio.File.new_for_path(GLib.build_filenamev([GLib.get_tmp_dir(),
+        `light-capture-${GLib.uuid_string_random()}.png`]));
     try {
-        image.savev(file.get_path(), 'png', [], []);
+        await file.replace_contents_bytes_async(new GLib.Bytes(png), null, false,
+            Gio.FileCreateFlags.PRIVATE, cancellable);
         const args = ['tesseract', file.get_path(), 'stdout'];
         if (format === 'tsv')
             args.push('tsv');

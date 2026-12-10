@@ -1,9 +1,15 @@
 {
   "uuid": "light-capture@belalkhandev.github.io",
   "name": "Light Capture",
-  "description": "Copy area screenshots to the clipboard and save them, annotate, pin or read text from them, or record a screen, window or area as MP4 with optional microphone audio and click effects.",
-  "shell-version": ["46", "47", "48", "49", "50"],
+  "description": "Screenshots and screen recordings with an editor, all on your computer.\n\nScreenshots: press Print to freeze the screen (open menus stay in the shot), select an area or window, then draw, add text, numbered steps, blur or auto-blur private details, and copy, save, pin to the screen or copy the text in it. The editor copies images to the clipboard.\n\nRecordings: choose a screen, window or area, then record MP4 with microphone and system sound, a countdown, click ripples, drawing on the screen, and pause, mute and discard buttons in the top bar.\n\nLight Capture takes over the Print and Shift+Print shortcuts on the desktop; GNOME's own screenshot shortcuts come back when the extension is turned off. Optional: ffmpeg for click sounds, tesseract-ocr for copying text and auto-blur, gstreamer1.0-plugins-bad for microphone noise reduction.",
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50"
+  ],
   "url": "https://github.com/belalkhandev/gnome-light-capture",
   "settings-schema": "org.gnome.shell.extensions.light-capture",
-  "version-name": "1.6"
+  "version-name": "1.7"
 }

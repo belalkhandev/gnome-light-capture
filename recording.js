@@ -3,13 +3,15 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
-import {AreaPicker} from './area.js';
 import {RecordingEffects} from './effects.js';
 import {HELPER_FLAGS, HelperProcesses} from './helper.js';
 import {LiveDrawing} from './live-draw.js';
 import {RecordFrame, countdown} from './record-overlay.js';
 import {RecordTargetPicker} from './record-picker.js';
 import {SourcePicker} from './source-picker.js';
+
+Gio._promisify(Gio.File.prototype, 'delete_async');
+Gio._promisify(Gio.File.prototype, 'query_info_async');
 
 function bufferSize(window) {
     const texture = window.get_compositor_private().get_texture().get_texture();
@@ -32,7 +34,6 @@ export class Recorder {
         this.settings = settings;
         this.dir = dir;
         this.onChange = onChange;
-        this.picker = new AreaPicker();
         this.sourcePicker = new SourcePicker();
         this.targetPicker = new RecordTargetPicker();
         this.helpers = new HelperProcesses();
@@ -107,20 +108,18 @@ export class Recorder {
         const selection = monitorsOnly ? await this.sourcePicker.select(true) : await this.targetPicker.pick();
         if (!selection || this.cancellable.is_cancelled())
             return;
-        const {mode, window} = selection;
-        let bounds = selection.bounds;
-        if (mode === 'Area' && !bounds) {
-            bounds = await this.picker.pick();
-            if (!bounds || this.cancellable.is_cancelled())
-                return;
-        }
+        const {mode, window, bounds} = selection;
         if (window && !window.get_compositor_private())
             throw new Error('Choose an open window from the recording menu.');
         const monitor = window
             ? Main.layoutManager.monitors[window.get_monitor()] ?? Main.layoutManager.primaryMonitor
             : Main.layoutManager.monitors.find(m => contains(m, bounds.x + bounds.width / 2,
                 bounds.y + bounds.height / 2)) ?? Main.layoutManager.primaryMonitor;
-        if (!await countdown(this.settings.get_int('record-countdown'), monitor) || this.cancellable.is_cancelled())
+        const counted = await countdown(this.settings.get_int('record-countdown'), monitor, cancel => {
+            this.cancelCountdown = cancel;
+        });
+        this.cancelCountdown = null;
+        if (!counted || this.cancellable.is_cancelled())
             return;
         if (window && !window.get_compositor_private())
             throw new Error('The window was closed before recording started.');
@@ -168,7 +167,7 @@ export class Recorder {
             console.error(error);
         }
         try {
-            Gio.File.new_for_path(session.path).delete(null);
+            await Gio.File.new_for_path(session.path).delete_async(GLib.PRIORITY_DEFAULT, null);
         } catch (error) {
             if (!error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
                 console.error(error);
@@ -287,13 +286,17 @@ export class Recorder {
     }
 
     // "Recording saved" with the length and size, and Play, Show in Files, Copy and Delete buttons.
-    notifySaved(file, duration, title, note) {
+    async notifySaved(file, duration, title, note) {
         let size = '';
         try {
-            size = GLib.format_size(file.query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null).get_size());
+            const info = await file.query_info_async('standard::size', Gio.FileQueryInfoFlags.NONE,
+                GLib.PRIORITY_DEFAULT, null);
+            size = GLib.format_size(info.get_size());
         } catch (error) {
             console.error(error);
         }
+        if (this.cancellable.is_cancelled())
+            return;
         const details = [file.get_basename(), duration ? formatDuration(duration) : '', size].filter(Boolean).join(' · ');
         const notification = new MessageTray.Notification({source: this.getSource(), title,
             body: note ? `${details}\n${note}` : details});
@@ -342,9 +345,10 @@ export class Recorder {
 
     destroy() {
         this.cancellable.cancel();
+        this.cancelCountdown?.();
+        this.cancelCountdown = null;
         this.sourcePicker.close();
         this.targetPicker.close();
-        this.picker.destroy();
         this.helpers.stopAll();
         if (this.recording)
             this.stop().catch(error => console.error(error));
