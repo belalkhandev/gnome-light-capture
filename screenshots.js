@@ -4,7 +4,6 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {captureScreenshot} from 'resource:///org/gnome/shell/ui/screenshot.js';
-import {AreaPicker} from './area.js';
 import {ScreenshotEditor} from './editor.js';
 
 function settle(resolve, reject, finish) {
@@ -38,17 +37,22 @@ function saveBytes(file, bytes, cancellable) {
 export class Screenshots {
     constructor(settings) {
         this.settings = settings;
-        this.picker = new AreaPicker();
         this.cancellable = new Gio.Cancellable();
         this.editor = null;
         this.busy = false;
+        this.delay = 0;
     }
 
-    async take(edit) {
+    // delayMs lets a menu that started the screenshot finish closing before the screen is frozen.
+    async take(edit, delayMs = 0) {
         if (this.busy)
             return;
         this.busy = true;
         try {
+            if (delayMs)
+                await this.wait(delayMs);
+            if (this.cancellable.is_cancelled())
+                return;
             await this.capture(edit);
         } catch (error) {
             if (!this.cancellable.is_cancelled())
@@ -59,26 +63,33 @@ export class Screenshots {
         }
     }
 
+    wait(ms) {
+        return new Promise(resolve => {
+            this.delay = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+                this.delay = 0;
+                resolve();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+    }
+
     async capture(edit) {
-        let area = await this.picker.pick();
-        if (!area || this.cancellable.is_cancelled())
-            return;
+        // Freeze the screen before taking the input, so open menus and popups stay in the picture.
         const shooter = new Shell.Screenshot();
         let [content, scale] = await shooter.screenshot_stage_to_content();
         if (this.cancellable.is_cancelled())
             return;
-        let action = 'save';
+        this.editor = new ScreenshotEditor(content, scale, this.settings, edit);
+        const action = await this.editor.open();
+        if (!action || this.cancellable.is_cancelled())
+            return;
+        const area = this.editor.area;
         if (edit) {
-            this.editor = new ScreenshotEditor(content, area, this.settings);
-            action = await this.editor.open();
-            if (!action || this.cancellable.is_cancelled())
-                return;
-            area = this.editor.area;
             [content, scale] = await shooter.screenshot_stage_to_content();
             if (this.cancellable.is_cancelled())
                 return;
-            this.closeEditor();
         }
+        this.closeEditor();
         const shutter = this.settings.get_boolean('shutter-sound');
         const geometry = [area.x, area.y, area.width, area.height].map(n => Math.round(n * scale));
         const texture = content.get_texture();
@@ -117,7 +128,9 @@ export class Screenshots {
 
     destroy() {
         this.cancellable.cancel();
-        this.picker.destroy();
+        if (this.delay)
+            GLib.Source.remove(this.delay);
+        this.delay = 0;
         this.closeEditor();
     }
 }

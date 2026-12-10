@@ -8,6 +8,8 @@ import {Indicator} from './indicator.js';
 import {Recorder} from './recording.js';
 import {Screenshots} from './screenshots.js';
 
+const MENU_CLOSE_DELAY_MS = 300;
+
 function bindScreenshotKey(handler) {
     Main.wm.removeKeybinding('show-screenshot-ui');
     Main.wm.addKeybinding('show-screenshot-ui', new Gio.Settings({schema_id: 'org.gnome.shell.keybindings'}),
@@ -22,7 +24,7 @@ export default class LightCapture extends Extension {
         this.recorder = new Recorder(this.settings, this.path,
             () => this.indicator.setRecording(this.recorder.active, this.recorder.paused));
         this.indicator = new Indicator(this.settings, {
-            screenshot: edit => this.screenshots.take(edit),
+            screenshot: edit => this.screenshots.take(edit, MENU_CLOSE_DELAY_MS),
             record: () => this.recorder.toggle(),
             pause: () => this.recorder.togglePause(),
             preferences: () => this.openPreferences(),
