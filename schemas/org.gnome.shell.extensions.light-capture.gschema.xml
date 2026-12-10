@@ -2,6 +2,9 @@
   <schema id="org.gnome.shell.extensions.light-capture" path="/org/gnome/shell/extensions/light-capture/">
     <key name="record-monitor" type="as"><default>['&lt;Control&gt;&lt;Shift&gt;Print']</default></key>
     <key name="pause-recording" type="as"><default>['&lt;Control&gt;&lt;Alt&gt;Print']</default></key>
+    <key name="draw-on-screen" type="as"><default>['&lt;Control&gt;&lt;Alt&gt;p']</default></key>
+    <key name="draw-while-recording" type="b"><default>true</default></key>
+    <key name="draw-fade" type="b"><default>true</default></key>
     <key name="quick-area-screenshot" type="as"><default>['&lt;Control&gt;Print']</default></key>
     <key name="stroke-width" type="i">
       <range min="1" max="8"/>

@@ -171,6 +171,9 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
 - While recording, the top bar also has a microphone button to mute and unmute, and a discard button
   that asks once ("Discard?") and then stops without saving.
 - The "Recording saved" notification shows the length and size, with Play, Show in Files, Copy and Delete buttons.
+- Draw on the screen while recording, for screen and area recordings: the pen button next to the timer or
+  `Ctrl` + `Alt` + `P` brings up pen, highlighter, arrow, box and ellipse in four colors. Marks fade after
+  3 seconds (or stay until Clear when fading is off). Done or `Esc` gives the mouse back to your apps.
 - Optional mouse pointer and a red ring on each click in recordings.
 - Every one of these can be turned on or off in the settings.
 - Optional click sounds mixed into the finished video.
@@ -184,6 +187,7 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
 | `Shift` + `Print` | Open the editor on the last area again (replaces GNOME's instant full-screen shot on the desktop; it is restored when the extension is disabled) |
 | `Ctrl` + `Shift` + `Print` | Start recording a monitor, or stop the running recording (screen, window or area) |
 | `Ctrl` + `Alt` + `Print` | Pause or resume the running recording; the paused time is left out of the video |
+| `Ctrl` + `Alt` + `P` | Draw on the screen during a screen or area recording (press again, `Esc` or Done to stop) |
 
 In the screenshot editor:
 

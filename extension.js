@@ -34,7 +34,7 @@ export default class LightCapture extends Extension {
         this.screenshots = new Screenshots(this.settings, left => this.indicator?.setCountdown(left));
         this.recorder = new Recorder(this.settings, this.path,
             () => this.indicator.setRecording(this.recorder.active, this.recorder.paused, this.recorder.muted,
-                this.recorder.hasMic));
+                this.recorder.hasMic, this.recorder.canDraw, this.recorder.drawing));
         this.indicator = new Indicator(this.settings, {
             screenshot: edit => this.screenshots.take(edit, MENU_CLOSE_DELAY_MS),
             repeat: () => this.screenshots.repeat(),
@@ -44,6 +44,7 @@ export default class LightCapture extends Extension {
             pause: () => this.recorder.togglePause(),
             mute: () => this.recorder.toggleMute(),
             discard: () => this.recorder.discard(),
+            draw: () => this.recorder.toggleDrawing(),
             elapsed: () => this.recorder?.elapsed ?? 0,
             preferences: () => this.openPreferences(),
         });
@@ -55,6 +56,8 @@ export default class LightCapture extends Extension {
             Shell.ActionMode.NORMAL, () => this.recorder.toggle(true));
         Main.wm.addKeybinding('pause-recording', this.settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL, () => this.recorder.togglePause());
+        Main.wm.addKeybinding('draw-on-screen', this.settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL, () => this.recorder.toggleDrawing());
         bindShellKey('show-screenshot-ui', () => {
             // Pressed again while choosing or editing: start a new selection on the same frozen screen.
             if (this.screenshots.editor)
@@ -79,6 +82,7 @@ export default class LightCapture extends Extension {
         bindShellKey('screenshot', screenshotScreen);
         Main.wm.removeKeybinding('record-monitor');
         Main.wm.removeKeybinding('pause-recording');
+        Main.wm.removeKeybinding('draw-on-screen');
         Main.wm.removeKeybinding('quick-area-screenshot');
         this.indicator.destroy();
         this.indicator = null;

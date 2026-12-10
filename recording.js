@@ -6,6 +6,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import {AreaPicker} from './area.js';
 import {RecordingEffects} from './effects.js';
 import {HELPER_FLAGS, HelperProcesses} from './helper.js';
+import {LiveDrawing} from './live-draw.js';
 import {RecordFrame, countdown} from './record-overlay.js';
 import {RecordTargetPicker} from './record-picker.js';
 import {SourcePicker} from './source-picker.js';
@@ -54,6 +55,23 @@ export class Recorder {
 
     get hasMic() {
         return this.recording?.mic ?? false;
+    }
+
+    // Drawing shows in screen and area recordings; a window recording only sees the window.
+    get canDraw() {
+        return Boolean(this.recording) && this.recording.mode !== 'Window' &&
+            this.settings.get_boolean('draw-while-recording');
+    }
+
+    get drawing() {
+        return this.recording?.drawing?.active ?? false;
+    }
+
+    toggleDrawing() {
+        if (!this.canDraw || this.busy)
+            return;
+        this.recording.drawing ??= new LiveDrawing(this.settings, () => this.onChange());
+        this.recording.drawing.toggle();
     }
 
     // Seconds recorded so far, leaving out paused time.
@@ -118,7 +136,7 @@ export class Recorder {
             : contains(bounds, x, y), window ? session.wave : null, this.settings.get_boolean('show-click-ripple'));
         const frame = mode !== 'Screen' && this.settings.get_boolean('show-record-frame')
             ? new RecordFrame(window, bounds) : null;
-        this.recording = {session, mic, system, effects, frame, paused: false, muted: false,
+        this.recording = {session, mode, mic, system, effects, frame, drawing: null, paused: false, muted: false,
             startedAt: GLib.get_monotonic_time(), pausedAt: 0, pausedTotal: 0};
         session.done.then(() => {
             if (this.recording?.session === session)
@@ -139,10 +157,11 @@ export class Recorder {
         if (!this.recording || this.busy)
             return;
         this.busy = true;
-        const {session, effects, frame} = this.recording;
+        const {session, effects, frame, drawing} = this.recording;
         this.recording = null;
         effects.stop();
         frame?.destroy();
+        drawing?.destroy();
         try {
             await session.stop();
         } catch (error) {
@@ -224,10 +243,11 @@ export class Recorder {
     }
 
     stop() {
-        const {session, mic, system, effects, frame} = this.recording;
+        const {session, mic, system, effects, frame, drawing} = this.recording;
         const duration = this.elapsed;
         this.recording = null;
         frame?.destroy();
+        drawing?.destroy();
         return this.finish(session, effects.stop(), mic || system, duration);
     }
 

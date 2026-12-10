@@ -288,3 +288,7 @@
   color: rgba(255, 255, 255, 0.75);
   font-size: 15px;
 }
+
+.lc-record-extra:checked {
+  background-color: #2190a4;
+}

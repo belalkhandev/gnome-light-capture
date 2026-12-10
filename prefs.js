@@ -57,6 +57,9 @@ export default class LightCapturePreferences extends ExtensionPreferences {
             'Drawn just outside, so it is not in the video.';
         toggle(recording, 'show-record-extras', 'Mute and discard buttons in the top bar');
         toggle(recording, 'show-click-ripple', 'Show click ripples');
+        toggle(recording, 'draw-while-recording', 'Draw while recording').subtitle =
+            'A pen button in the top bar, or Ctrl+Alt+P. Shows in screen and area recordings.';
+        toggle(recording, 'draw-fade', 'Fade drawings after 3 seconds');
         toggle(recording, 'show-cursor', 'Include mouse pointer');
         choice(recording, 'video-quality', 'Video quality', [
             ['standard', 'Standard'], ['high', 'High'], ['best', 'Best'],
@@ -88,6 +91,7 @@ export default class LightCapturePreferences extends ExtensionPreferences {
         for (const [title, keys] of [
             ['Start monitor recording, or stop any recording', settings.get_strv('record-monitor')],
             ['Pause or resume recording', settings.get_strv('pause-recording')],
+            ['Draw on screen while recording', settings.get_strv('draw-on-screen')],
             ['Select and edit', shellKeys.get_strv('show-screenshot-ui')],
             ['Select, copy and save', settings.get_strv('quick-area-screenshot')],
             ['Repeat the last area', shellKeys.get_strv('screenshot')],

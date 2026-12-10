@@ -42,6 +42,11 @@ class Indicator extends PanelMenu.Button {
             accessible_name: 'Mute microphone'});
         this.micButton.connect('clicked', () => actions.mute());
         this.recordControls.add_child(this.micButton);
+        const penIcon = new St.Icon({icon_name: 'document-edit-symbolic', style_class: 'lc-record-icon'});
+        this.drawButton = new St.Button({style_class: 'lc-record-extra', child: penIcon, can_focus: true,
+            accessible_name: 'Draw on screen'});
+        this.drawButton.connect('clicked', () => actions.draw());
+        this.recordControls.add_child(this.drawButton);
         // Discard asks once: the first click turns the button into "Discard?", a second click within 4 s discards.
         this.discardIcon = new St.Icon({icon_name: 'window-close-symbolic', style_class: 'lc-record-icon'});
         this.discardButton = new St.Button({style_class: 'lc-record-extra', child: this.discardIcon, can_focus: true,
@@ -115,7 +120,13 @@ class Indicator extends PanelMenu.Button {
         this.discardButton.remove_style_pseudo_class('confirm');
     }
 
-    setRecording(active, paused, muted = false, mic = false) {
+    setRecording(active, paused, muted = false, mic = false, canDraw = false, drawing = false) {
+        this.drawButton.visible = active && canDraw;
+        this.drawButton.accessible_name = drawing ? 'Stop drawing' : 'Draw on screen';
+        if (drawing)
+            this.drawButton.add_style_pseudo_class('checked');
+        else
+            this.drawButton.remove_style_pseudo_class('checked');
         this.visible = !active;
         this.recordingItem.visible = active;
         const extras = this.settings.get_boolean('show-record-extras');
