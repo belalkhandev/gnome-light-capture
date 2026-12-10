@@ -36,6 +36,16 @@ export class Recorder {
         return this.recording?.paused ?? false;
     }
 
+    // Seconds recorded so far, leaving out paused time.
+    get elapsed() {
+        const recording = this.recording;
+        if (!recording)
+            return 0;
+        const now = GLib.get_monotonic_time();
+        const paused = recording.pausedTotal + (recording.pausedAt ? now - recording.pausedAt : 0);
+        return (now - recording.startedAt - paused) / 1000000;
+    }
+
     async toggle(monitorsOnly = false) {
         if (this.busy)
             return;
@@ -76,7 +86,8 @@ export class Recorder {
         const effects = new RecordingEffects(this.settings.get_boolean('click-sound'), (x, y) => window
             ? global.display.focus_window === window && contains(window.get_frame_rect(), x, y)
             : contains(bounds, x, y), window ? session.wave : null);
-        this.recording = {session, mic, effects, paused: false};
+        this.recording = {session, mic, effects, paused: false,
+            startedAt: GLib.get_monotonic_time(), pausedAt: 0, pausedTotal: 0};
         session.done.then(() => {
             if (this.recording?.session === session)
                 this.toggle();
@@ -88,6 +99,13 @@ export class Recorder {
             return;
         const paused = !this.recording.paused;
         this.recording.paused = paused;
+        const now = GLib.get_monotonic_time();
+        if (paused) {
+            this.recording.pausedAt = now;
+        } else {
+            this.recording.pausedTotal += now - this.recording.pausedAt;
+            this.recording.pausedAt = 0;
+        }
         this.recording.session.setPaused(paused);
         this.recording.effects.setPaused(paused);
         this.onChange();
@@ -102,7 +120,9 @@ export class Recorder {
         const source = window
             ? {window: window.get_id(), size: bufferSize(window)}
             : {area: [bounds.x, bounds.y, bounds.width, bounds.height]};
-        helper.send(JSON.stringify({...source, output, cursor: this.settings.get_boolean('show-cursor'), mic}));
+        helper.send(JSON.stringify({...source, output, cursor: this.settings.get_boolean('show-cursor'), mic,
+            quality: this.settings.get_string('video-quality'), framerate: this.settings.get_int('video-framerate'),
+            noise: this.settings.get_string('noise-reduction')}));
         if (window) {
             const actor = window.get_compositor_private();
             const texture = actor.get_texture();

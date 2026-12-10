@@ -1,65 +1,146 @@
-export function paintToolIcon(cr, name, color = '#ff3822') {
+// Icons for the editor's drawing tools, painted on a 24 px grid with 1.75 px round strokes.
+// Copy, Save, Close, Undo and Redo use the icon theme instead (see THEME_ICONS in editor.js).
+
+const INK = [0.95, 0.94, 0.96];
+
+export function hexToRgb(color) {
+    return [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255);
+}
+
+export function paintToolIcon(cr, name, color = '#ff3b30') {
     function line(...points) {
         cr.moveTo(points[0], points[1]);
-        for (let i = 2; i < points.length; i += 2) cr.lineTo(points[i], points[i + 1]);
+        for (let i = 2; i < points.length; i += 2)
+            cr.lineTo(points[i], points[i + 1]);
     }
-    cr.setLineWidth(1.8);
+    function roundRect(x, y, width, height, r) {
+        cr.newSubPath();
+        cr.arc(x + width - r, y + r, r, -Math.PI / 2, 0);
+        cr.arc(x + width - r, y + height - r, r, 0, Math.PI / 2);
+        cr.arc(x + r, y + height - r, r, Math.PI / 2, Math.PI);
+        cr.arc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
+        cr.closePath();
+    }
+    cr.setLineWidth(1.75);
     cr.setLineCap(1);
     cr.setLineJoin(1);
-    cr.setSourceRGB(0.97, 0.96, 0.98);
+    cr.setSourceRGB(...INK);
     switch (name) {
-    case 'Draw':
-        line(4, 16, 15, 5, 19, 9, 8, 20, 3, 21, 4, 16);
-        line(12.8, 7.2, 16.8, 11.2);
+    case 'Move':
+        line(8, 13, 8, 5.5);
+        cr.arc(9.5, 5.5, 1.5, Math.PI, Math.PI * 2);
+        cr.lineTo(11, 12);
+        line(11, 11.5, 11, 4);
+        cr.arc(12.5, 4, 1.5, Math.PI, Math.PI * 2);
+        cr.lineTo(14, 11.5);
+        line(14, 11.5, 14, 5.5);
+        cr.arc(15.5, 5.5, 1.5, Math.PI, Math.PI * 2);
+        cr.lineTo(17, 11.5);
+        line(17, 10);
+        cr.arc(18.5, 10, 1.5, Math.PI, Math.PI * 2);
+        cr.lineTo(20, 14.5);
+        cr.arc(13.5, 14.5, 6.5, 0, Math.PI / 2);
+        cr.lineTo(12.3, 21);
+        cr.curveTo(10.4, 21, 8.7, 20.1, 7.6, 18.7);
+        cr.lineTo(4.6, 14.8);
+        cr.curveTo(4, 14, 4.3, 12.9, 5.2, 12.6);
+        cr.curveTo(5.9, 12.4, 6.5, 12.6, 7, 12.8);
+        cr.lineTo(8, 15);
+        break;
+    case 'Select':
+        line(6.5, 3.5, 6.5, 19, 10.3, 15.4, 13, 21, 15.6, 19.9, 13, 14.2, 18.2, 14.2);
+        cr.closePath();
+        break;
+    case 'Pin':
+        line(8, 3.5, 16, 3.5);
+        line(9.5, 3.5, 9.5, 9.5, 6.5, 14, 17.5, 14, 14.5, 9.5, 14.5, 3.5);
+        line(12, 14, 12, 20.5);
+        break;
+    case 'CopyText':
+        line(4, 8, 4, 4, 8, 4);
+        line(16, 4, 20, 4, 20, 8);
+        line(20, 16, 20, 20, 16, 20);
+        line(8, 20, 4, 20, 4, 16);
+        line(8.5, 8.5, 15.5, 8.5);
+        line(12, 8.5, 12, 16);
+        break;
+    case 'More':
+        for (const x of [6, 12, 18]) {
+            cr.newSubPath();
+            cr.arc(x, 12, 1.6, 0, Math.PI * 2);
+        }
+        cr.fill();
+        return;
+    case 'Pen':
+        line(15.5, 4.5, 19.5, 8.5, 9, 19, 4, 20, 5, 15);
+        cr.closePath();
+        line(13.5, 6.5, 17.5, 10.5);
+        break;
+    case 'Highlighter':
+        line(15, 3.5, 20.5, 9, 13, 16.5, 7.5, 11);
+        cr.closePath();
+        line(7.5, 11, 5, 13.5, 5, 17, 8.5, 17, 11, 14.5);
+        cr.stroke();
+        cr.setLineWidth(2.6);
+        line(4, 21, 13, 21);
+        break;
+    case 'Line':
+        line(5, 19, 19, 5);
+        break;
+    case 'Arrow':
+        line(5, 19, 19, 5);
+        line(10, 5, 19, 5, 19, 14);
+        break;
+    case 'Rectangle':
+        roundRect(3.5, 5.5, 17, 13, 2);
         break;
     case 'Ellipse':
         cr.save();
         cr.translate(12, 12);
-        cr.scale(9, 6.5);
+        cr.scale(8.5, 6.5);
         cr.arc(0, 0, 1, 0, Math.PI * 2);
         cr.restore();
         break;
-    case 'Arrow':
-        line(4, 20, 19, 5);
-        line(9, 5, 19, 5, 19, 15);
-        break;
-    case 'Rectangle':
-        cr.rectangle(3, 5.5, 18, 13);
-        break;
     case 'Text':
-        line(4, 7, 4, 4.5, 20, 4.5, 20, 7);
-        line(12, 4.5, 12, 20);
-        line(8.5, 20, 15.5, 20);
+        line(5, 7.5, 5, 5, 19, 5, 19, 7.5);
+        line(12, 5, 12, 19);
+        line(9, 19, 15, 19);
         break;
-    case 'Thickness':
-        for (const [y, width] of [[5, 1], [11, 3], [18, 5]]) {
-            cr.setLineWidth(width);
-            line(4, y, 20, y);
-            cr.stroke();
+    case 'Step':
+        cr.arc(12, 12, 8.5, 0, Math.PI * 2);
+        line(10.5, 9.5, 12.5, 8, 12.5, 16);
+        line(10.5, 16, 14.5, 16);
+        break;
+    case 'Blur':
+        cr.save();
+        roundRect(4, 4, 16, 16, 2);
+        cr.clip();
+        for (let i = 0; i < 4; i++) {
+            for (let j = 0; j < 4; j++) {
+                if ((i + j) % 2)
+                    cr.rectangle(4 + i * 4, 4 + j * 4, 4, 4);
+            }
         }
+        cr.fill();
+        cr.restore();
+        roundRect(4, 4, 16, 16, 2);
         break;
     case 'Color':
-        cr.moveTo(12, 2.5);
-        cr.curveTo(10, 6, 5, 10, 5, 14);
-        cr.curveTo(5, 23, 19, 23, 19, 14);
-        cr.curveTo(19, 10, 14, 5.5, 12, 2.5);
+        cr.moveTo(12, 3.5);
+        cr.curveTo(10, 6.8, 6, 10.3, 6, 14);
+        cr.arcNegative(12, 14, 6, Math.PI, 0);
+        cr.curveTo(18, 10.3, 14, 6.8, 12, 3.5);
         cr.closePath();
-        cr.setSourceRGB(...[1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255));
+        cr.setSourceRGB(...hexToRgb(color));
         cr.fillPreserve();
-        cr.setSourceRGB(0.97, 0.96, 0.98);
+        cr.setSourceRGB(...INK);
         break;
-    case 'Copy':
-        line(6, 16, 3.5, 16, 3.5, 3.5, 15, 3.5, 15, 6);
-        cr.rectangle(8, 8, 12, 13);
-        break;
-    case 'Save':
-        line(3.5, 3.5, 16.5, 3.5, 20.5, 7.5, 20.5, 20.5, 3.5, 20.5, 3.5, 3.5);
-        line(7, 4, 7, 9, 15, 9, 15, 4);
-        line(7, 20, 7, 14, 17, 14, 17, 20);
-        break;
-    case 'Cancel':
-        line(6, 6, 18, 18);
-        line(18, 6, 6, 18);
+    case 'Width':
+        for (const [y, width] of [[6, 1], [12, 2.5], [18.5, 4]]) {
+            cr.setLineWidth(width);
+            line(4.5, y, 19.5, y);
+            cr.stroke();
+        }
         break;
     }
     cr.stroke();

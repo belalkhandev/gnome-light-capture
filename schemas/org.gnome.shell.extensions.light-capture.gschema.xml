@@ -5,11 +5,27 @@
     <key name="quick-area-screenshot" type="as"><default>['&lt;Control&gt;Print']</default></key>
     <key name="stroke-width" type="i">
       <range min="1" max="8"/>
-      <default>3</default>
+      <default>2</default>
     </key>
+    <key name="stroke-color" type="s"><default>'#ff3b30'</default></key>
+    <key name="show-magnifier" type="b"><default>true</default></key>
+    <key name="select-windows" type="b"><default>true</default></key>
+    <key name="last-area" type="ai"><default>[]</default></key>
     <key name="shutter-sound" type="b"><default>true</default></key>
     <key name="click-sound" type="b"><default>false</default></key>
     <key name="record-mic" type="b"><default>false</default></key>
     <key name="show-cursor" type="b"><default>true</default></key>
+    <key name="video-quality" type="s">
+      <choices><choice value="standard"/><choice value="high"/><choice value="best"/></choices>
+      <default>'high'</default>
+    </key>
+    <key name="video-framerate" type="i">
+      <range min="30" max="60"/>
+      <default>30</default>
+    </key>
+    <key name="noise-reduction" type="s">
+      <choices><choice value="off"/><choice value="low"/><choice value="medium"/><choice value="high"/></choices>
+      <default>'medium'</default>
+    </key>
   </schema>
 </schemalist>

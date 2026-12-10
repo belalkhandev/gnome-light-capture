@@ -1,0 +1,193 @@
+.lc-shade {
+  background-color: rgba(10, 6, 14, 0.45);
+}
+
+.lc-frame {
+  border: 1px solid white;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+
+.lc-handle {
+  background-color: white;
+  border: 2px solid white;
+  border-radius: 3px;
+}
+
+.lc-bar,
+.lc-popup {
+  background-color: rgba(28, 27, 31, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.lc-bar {
+  padding: 5px;
+  spacing: 2px;
+}
+
+.lc-group {
+  spacing: 2px;
+}
+
+.lc-popup {
+  padding: 8px;
+  spacing: 6px;
+}
+
+.lc-button {
+  border-radius: 8px;
+  color: #f1eff4;
+  padding: 0;
+}
+
+.lc-button:hover,
+.lc-width:hover {
+  background-color: rgba(255, 255, 255, 0.11);
+}
+
+.lc-button:focus,
+.lc-width:focus,
+.lc-swatch:focus {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+
+.lc-separator {
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.lc-swatch {
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+}
+
+.lc-width {
+  border-radius: 8px;
+}
+
+.lc-tooltip,
+.lc-badge,
+.lc-notice {
+  color: white;
+  font-weight: 500;
+}
+
+.lc-tooltip {
+  background-color: rgba(14, 13, 16, 0.95);
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 13px;
+}
+
+.lc-badge {
+  background-color: rgba(28, 27, 31, 0.9);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 13px;
+}
+
+.lc-notice {
+  background-color: rgba(28, 27, 31, 0.96);
+  border-radius: 99px;
+  padding: 8px 16px;
+  font-size: 14px;
+}
+
+.lc-window-hover {
+  border: 3px solid white;
+  border-radius: 4px;
+}
+
+.lc-selection {
+  border: 1px solid white;
+  border-radius: 3px;
+}
+
+.lc-loupe-frame {
+  border: 2px solid white;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+
+.lc-loupe-pixel {
+  border: 1px solid white;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+
+.lc-pin {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.lc-pin-close {
+  background-color: rgba(28, 27, 31, 0.9);
+  border-radius: 99px;
+  padding: 5px;
+  color: white;
+}
+
+.lc-pin-close:hover {
+  background-color: rgba(60, 58, 66, 0.95);
+}
+
+.lc-pin-controls {
+  spacing: 6px;
+}
+
+.lc-pin-action {
+  border-radius: 8px;
+  padding: 6px 12px;
+  color: #f1eff4;
+  font-size: 13px;
+}
+
+.lc-pin-action:hover {
+  background-color: rgba(255, 255, 255, 0.11);
+}
+
+.lc-countdown {
+  font-weight: bold;
+  margin-left: 4px;
+}
+
+.lc-record-controls {
+  spacing: 6px;
+}
+
+.lc-record-stop,
+.lc-record-pause {
+  color: white;
+  font-weight: bold;
+  font-feature-settings: "tnum";
+  border-radius: 99px;
+  min-height: 22px;
+}
+
+.lc-record-stop {
+  background-color: #e01b24;
+  padding: 2px 10px 2px 8px;
+}
+
+.lc-record-stop:hover {
+  background-color: #f0313a;
+}
+
+.lc-record-stop:paused {
+  background-color: rgba(224, 27, 36, 0.55);
+}
+
+.lc-record-pause {
+  background-color: #ff7800;
+  padding: 2px 7px;
+}
+
+.lc-record-pause:hover {
+  background-color: #ff8f2a;
+}
+
+.lc-record-icon {
+  icon-size: 14px;
+  color: white;
+}
