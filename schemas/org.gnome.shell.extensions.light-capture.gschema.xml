@@ -7,6 +7,9 @@
       <range min="1" max="8"/>
       <default>2</default>
     </key>
+    <key name="stroke-color" type="s"><default>'#ff3b30'</default></key>
+    <key name="show-magnifier" type="b"><default>true</default></key>
+    <key name="last-area" type="ai"><default>[]</default></key>
     <key name="shutter-sound" type="b"><default>true</default></key>
     <key name="click-sound" type="b"><default>false</default></key>
     <key name="record-mic" type="b"><default>false</default></key>

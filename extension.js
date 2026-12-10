@@ -3,28 +3,42 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {showScreenshotUI} from 'resource:///org/gnome/shell/ui/screenshot.js';
+import {captureScreenshot, showScreenshotUI} from 'resource:///org/gnome/shell/ui/screenshot.js';
 import {Indicator} from './indicator.js';
 import {Recorder} from './recording.js';
 import {Screenshots} from './screenshots.js';
 
 const MENU_CLOSE_DELAY_MS = 300;
+const UI_MODES = Shell.ActionMode.ALL & ~Shell.ActionMode.LOGIN_SCREEN;
 
-function bindScreenshotKey(handler) {
-    Main.wm.removeKeybinding('show-screenshot-ui');
-    Main.wm.addKeybinding('show-screenshot-ui', new Gio.Settings({schema_id: 'org.gnome.shell.keybindings'}),
-        Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, Shell.ActionMode.ALL & ~Shell.ActionMode.LOGIN_SCREEN,
-        handler);
+// Rebinds one of GNOME's own screenshot shortcuts, keeping the key the user set for it.
+function bindShellKey(name, handler) {
+    Main.wm.removeKeybinding(name);
+    Main.wm.addKeybinding(name, new Gio.Settings({schema_id: 'org.gnome.shell.keybindings'}),
+        Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, UI_MODES, handler);
+}
+
+// GNOME's own handler for the 'screenshot' shortcut (Shift+Print): the whole screen, no UI.
+async function screenshotScreen() {
+    try {
+        const [content] = await new Shell.Screenshot().screenshot_stage_to_content();
+        await captureScreenshot(content.get_texture(), null, 1, null);
+    } catch (error) {
+        logError(error, 'Error capturing screenshot');
+    }
 }
 
 export default class LightCapture extends Extension {
     enable() {
         this.settings = this.getSettings();
-        this.screenshots = new Screenshots(this.settings);
+        this.screenshots = new Screenshots(this.settings, left => this.indicator?.setCountdown(left));
         this.recorder = new Recorder(this.settings, this.path,
             () => this.indicator.setRecording(this.recorder.active, this.recorder.paused));
         this.indicator = new Indicator(this.settings, {
             screenshot: edit => this.screenshots.take(edit, MENU_CLOSE_DELAY_MS),
+            repeat: () => this.screenshots.repeat(),
+            delay: seconds => this.screenshots.countdown(seconds),
+            cancelDelay: () => this.screenshots.cancelCountdown(),
             record: () => this.recorder.toggle(),
             pause: () => this.recorder.togglePause(),
             preferences: () => this.openPreferences(),
@@ -36,16 +50,23 @@ export default class LightCapture extends Extension {
             Shell.ActionMode.NORMAL, () => this.recorder.toggle(true));
         Main.wm.addKeybinding('pause-recording', this.settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL, () => this.recorder.togglePause());
-        bindScreenshotKey(() => {
+        bindShellKey('show-screenshot-ui', () => {
             if (Main.actionMode === Shell.ActionMode.NORMAL)
                 this.screenshots.take(true);
             else
                 showScreenshotUI();
         });
+        bindShellKey('screenshot', () => {
+            if (Main.actionMode === Shell.ActionMode.NORMAL)
+                this.screenshots.repeat();
+            else
+                screenshotScreen();
+        });
     }
 
     disable() {
-        bindScreenshotKey(showScreenshotUI);
+        bindShellKey('show-screenshot-ui', showScreenshotUI);
+        bindShellKey('screenshot', screenshotScreen);
         Main.wm.removeKeybinding('record-monitor');
         Main.wm.removeKeybinding('pause-recording');
         Main.wm.removeKeybinding('quick-area-screenshot');

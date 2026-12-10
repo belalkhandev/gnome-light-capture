@@ -1,9 +1,9 @@
 {
   "uuid": "light-capture@belalkhandev.github.io",
   "name": "Light Capture",
-  "description": "Copy area screenshots to the clipboard and save them, annotate them with shapes, text, steps and blur, or record a screen, window or area as MP4 with optional microphone audio and click effects.",
+  "description": "Copy area screenshots to the clipboard and save them, annotate, pin or read text from them, or record a screen, window or area as MP4 with optional microphone audio and click effects.",
   "shell-version": ["46", "47", "48", "49", "50"],
   "url": "https://github.com/belalkhandev/gnome-light-capture",
   "settings-schema": "org.gnome.shell.extensions.light-capture",
-  "version-name": "1.5"
+  "version-name": "1.6"
 }

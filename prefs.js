@@ -20,7 +20,9 @@ export default class LightCapturePreferences extends ExtensionPreferences {
             settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
             return row;
         }
-        toggle(group('Screenshots'), 'shutter-sound', 'Play shutter sound');
+        const screenshots = group('Screenshots');
+        toggle(screenshots, 'shutter-sound', 'Play shutter sound');
+        toggle(screenshots, 'show-magnifier', 'Show magnifier while selecting');
         const recording = group('Recordings');
         recording.description = 'Changes apply when you start a recording.';
         toggle(recording, 'record-mic', 'Record microphone');
@@ -44,6 +46,7 @@ export default class LightCapturePreferences extends ExtensionPreferences {
             ['Pause or resume recording', settings.get_strv('pause-recording')],
             ['Select and edit', shellKeys.get_strv('show-screenshot-ui')],
             ['Select, copy and save', settings.get_strv('quick-area-screenshot')],
+            ['Repeat the last area', shellKeys.get_strv('screenshot')],
         ]) {
             const subtitle = keys.map(key => {
                 const [valid, code, mods] = Gtk.accelerator_parse(key);

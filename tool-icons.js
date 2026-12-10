@@ -47,6 +47,23 @@ export function paintToolIcon(cr, name, color = '#ff3b30') {
         cr.curveTo(5.9, 12.4, 6.5, 12.6, 7, 12.8);
         cr.lineTo(8, 15);
         break;
+    case 'Select':
+        line(6.5, 3.5, 6.5, 19, 10.3, 15.4, 13, 21, 15.6, 19.9, 13, 14.2, 18.2, 14.2);
+        cr.closePath();
+        break;
+    case 'Pin':
+        line(8, 3.5, 16, 3.5);
+        line(9.5, 3.5, 9.5, 9.5, 6.5, 14, 17.5, 14, 14.5, 9.5, 14.5, 3.5);
+        line(12, 14, 12, 20.5);
+        break;
+    case 'CopyText':
+        line(4, 8, 4, 4, 8, 4);
+        line(16, 4, 20, 4, 20, 8);
+        line(20, 16, 20, 20, 16, 20);
+        line(8, 20, 4, 20, 4, 16);
+        line(8.5, 8.5, 15.5, 8.5);
+        line(12, 8.5, 12, 16);
+        break;
     case 'Pen':
         line(15.5, 4.5, 19.5, 8.5, 9, 19, 4, 20, 5, 15);
         cr.closePath();

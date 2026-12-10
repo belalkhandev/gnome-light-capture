@@ -6,7 +6,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {paintMark} from './marks.js';
+import {paintMark, stepRadius} from './marks.js';
 import {hexToRgb, paintToolIcon} from './tool-icons.js';
 
 const shellMajor = parseInt(Config.PACKAGE_VERSION.split('.')[0]);
@@ -18,11 +18,14 @@ const WIDTHS = [1, 2, 3, 5, 8];
 const DRAWING_TOOLS = ['Pen', 'Highlighter', 'Line', 'Arrow', 'Rectangle', 'Ellipse', 'Text', 'Step', 'Blur'];
 const FREEHAND = new Set(['Pen', 'Highlighter']);
 const ACTOR_TOOLS = new Set(['Blur', 'Text']);
+const LOUPE_SIZE = 128;
+const LOUPE_ZOOM = 8;
 const LABELS = {
-    Move: ['Move', 'H'], Pen: ['Pen', 'P'], Highlighter: ['Highlighter', 'M'], Line: ['Line', 'L'],
+    Move: ['Move', 'H'], Select: ['Select', 'V'], Pen: ['Pen', 'P'], Highlighter: ['Highlighter', 'M'], Line: ['Line', 'L'],
     Arrow: ['Arrow', 'A'], Rectangle: ['Rectangle', 'R'], Ellipse: ['Ellipse', 'E'], Text: ['Text', 'T'],
     Step: ['Numbered step', 'N'], Blur: ['Blur', 'B'], Color: ['Color', 'C'], Width: ['Line width', 'W'],
-    Undo: ['Undo', 'Ctrl+Z'], Redo: ['Redo', 'Shift+Ctrl+Z'], Copy: ['Copy', 'Ctrl+C'],
+    Undo: ['Undo', 'Ctrl+Z'], Redo: ['Redo', 'Shift+Ctrl+Z'], CopyText: ['Copy text', 'Shift+Ctrl+C'],
+    Pin: ['Pin to screen', 'Ctrl+P'], Copy: ['Copy', 'Ctrl+C'],
     Save: ['Save', 'Ctrl+S'], Close: ['Close', 'Esc'],
 };
 const KEYS = Object.fromEntries(Object.entries(LABELS)
@@ -56,6 +59,12 @@ function rgba(color, alpha) {
     return `rgba(${hexToRgb(color).map(c => Math.round(c * 255)).join(', ')}, ${alpha})`;
 }
 
+function distanceToSegment(px, py, [ax, ay], [bx, by]) {
+    const dx = bx - ax, dy = by - ay;
+    const t = dx || dy ? clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0, 1) : 0;
+    return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+
 function markBounds({points}) {
     const [x, y] = points[0];
     const [endX, endY] = points.at(-1);
@@ -66,22 +75,30 @@ function markBounds({points}) {
 // (when editing) you annotate it. The picture is taken before the overlay opens, so menus
 // and popups that close when the shell takes the input are still in it.
 export class ScreenshotEditor {
-    constructor(content, scale, settings, edit) {
+    // windows: frame rectangles of the windows on screen when it froze, topmost last.
+    // area and marks reopen an earlier frame (repeat last area, edit again).
+    constructor(content, scale, settings, {edit = true, windows = [], area = null, marks = []} = {}) {
         this.settings = settings;
         this.edit = edit;
+        this.windows = windows;
         this.scale = scale;
         this.accent = accentColor();
         this.size = {width: global.stage.width, height: global.stage.height};
-        this.area = null;
-        this.selecting = true;
-        this.marks = [];
+        this.area = area ? {...area} : null;
+        this.selecting = !area;
+        this.marks = JSON.parse(JSON.stringify(marks));
+        this.texts = new Map();
+        this.selected = null;
+        this.lastClick = null;
         this.undoStack = [];
         this.redoStack = [];
         this.blurs = new Map();
         this.timeouts = new Set();
         this.thickness = clamp(settings.get_int('stroke-width'), 1, 8);
-        this.color = COLORS.Red;
+        const savedColor = settings.get_string('stroke-color');
+        this.color = Object.values(COLORS).includes(savedColor) ? savedColor : COLORS.Red;
         this.tool = 'Pen';
+        this.hasOcr = GLib.find_program_in_path('tesseract') !== null;
 
         this.root = new St.Widget({...this.size, reactive: true, can_focus: true});
         this.background = new Clutter.Actor({...this.size, content,
@@ -113,6 +130,12 @@ export class ScreenshotEditor {
         });
         this.frame = new St.Widget({style_class: 'lc-frame'});
         this.chrome.add_child(this.frame);
+        this.windowHover = new St.Widget({style_class: 'lc-window-hover', visible: false,
+            style: `border-color: ${this.accent}; background-color: ${rgba(this.accent, 0.12)};`});
+        this.chrome.add_child(this.windowHover);
+        this.selectionBox = new St.Widget({style_class: 'lc-selection', visible: false,
+            style: `border-color: ${this.accent};`});
+        this.chrome.add_child(this.selectionBox);
         this.handles = [];
         for (const dx of [-1, 0, 1]) {
             for (const dy of [-1, 0, 1]) {
@@ -127,11 +150,26 @@ export class ScreenshotEditor {
         }
         this.badge = new St.Label({style_class: 'lc-badge'});
         this.chrome.add_child(this.badge);
+        this.loupe = new St.Widget({visible: false});
+        this.chrome.add_child(this.loupe);
+        const lens = new St.Widget({width: LOUPE_SIZE, height: LOUPE_SIZE, clip_to_allocation: true,
+            style: 'background-color: black;'});
+        this.loupe.add_child(lens);
+        this.zoom = new Clutter.Actor({content, width: this.size.width * LOUPE_ZOOM,
+            height: this.size.height * LOUPE_ZOOM});
+        this.zoom.set_content_scaling_filters(Clutter.ScalingFilter.NEAREST, Clutter.ScalingFilter.NEAREST);
+        lens.add_child(this.zoom);
+        lens.add_child(new St.Widget({style_class: 'lc-loupe-pixel', width: LOUPE_ZOOM + 2,
+            height: LOUPE_ZOOM + 2, x: (LOUPE_SIZE - LOUPE_ZOOM) / 2 - 1, y: (LOUPE_SIZE - LOUPE_ZOOM) / 2 - 1}));
+        this.loupe.add_child(new St.Widget({style_class: 'lc-loupe-frame', width: LOUPE_SIZE, height: LOUPE_SIZE}));
+        this.loupeLabel = new St.Label({style_class: 'lc-badge', y: LOUPE_SIZE + 6});
+        this.loupe.add_child(this.loupeLabel);
 
         this.bar = new St.BoxLayout({style_class: 'lc-bar'});
         this.chrome.add_child(this.bar);
         this.buttons = {};
         this.addButton('Move', () => this.setTool('Move'));
+        this.addButton('Select', () => this.setTool('Select'));
         this.addSeparator();
         for (const tool of DRAWING_TOOLS)
             this.addButton(tool, () => this.setTool(tool));
@@ -142,6 +180,9 @@ export class ScreenshotEditor {
         this.addButton('Undo', () => this.history(this.undoStack, this.redoStack));
         this.addButton('Redo', () => this.history(this.redoStack, this.undoStack));
         this.addSeparator();
+        if (this.hasOcr)
+            this.addButton('CopyText', () => this.finish('text'));
+        this.addButton('Pin', () => this.finish('pin'));
         this.addButton('Copy', () => this.finish('copy'));
         this.addButton('Save', () => this.finish('save'));
         this.addButton('Close', () => this.finish(false));
@@ -155,7 +196,8 @@ export class ScreenshotEditor {
                 width: 28, height: 28});
             swatch.connect('clicked', () => {
                 this.color = value;
-                this.setTool(this.tool === 'Move' ? 'Pen' : this.tool);
+                this.settings.set_string('stroke-color', value);
+                this.setTool(this.drawingTool());
             });
             this.palette.add_child(swatch);
             this.swatches.set(value, swatch);
@@ -171,7 +213,7 @@ export class ScreenshotEditor {
             button.connect('clicked', () => {
                 this.thickness = width;
                 this.settings.set_int('stroke-width', width);
-                this.setTool(this.tool === 'Move' ? 'Pen' : this.tool);
+                this.setTool(this.drawingTool());
             });
             this.widthPicker.add_child(button);
             this.widthButtons.set(width, button);
@@ -182,6 +224,7 @@ export class ScreenshotEditor {
         this.chrome.add_child(this.notice);
 
         this.setTool(this.tool);
+        this.renderInk();
         this.root.connect('button-press-event', (_actor, e) => this.press(e));
         this.root.connect('motion-event', (_actor, e) => this.motion(e));
         this.root.connect('button-release-event', () => this.release());
@@ -213,6 +256,10 @@ export class ScreenshotEditor {
         this.buttons[name] = button;
     }
 
+    drawingTool() {
+        return this.tool === 'Move' || this.tool === 'Select' ? 'Pen' : this.tool;
+    }
+
     addSeparator() {
         this.bar.add_child(new St.Widget({style_class: 'lc-separator', y_align: Clutter.ActorAlign.CENTER}));
     }
@@ -221,8 +268,10 @@ export class ScreenshotEditor {
         Main.uiGroup.add_child(this.root);
         this.grab = Main.pushModal(this.root);
         this.root.grab_key_focus();
-        this.setCursor('crosshair');
+        this.setCursor(this.selecting ? 'crosshair' : 'default');
         this.layout();
+        const [x, y] = global.get_pointer();
+        this.hoverAt(x, y);
         return new Promise(resolve => {
             this.resolve = resolve;
         });
@@ -369,7 +418,9 @@ export class ScreenshotEditor {
         this.commitText();
         this.hidePopups();
         this.tool = tool;
-        for (const name of ['Move', ...DRAWING_TOOLS])
+        if (tool !== 'Select')
+            this.select(null);
+        for (const name of ['Move', 'Select', ...DRAWING_TOOLS])
             this.buttons[name].set_style(name === tool ? `background-color: ${this.accent}; color: white;` : null);
         for (const [width, button] of this.widthButtons)
             button.set_style(width === this.thickness ? 'background-color: rgba(255, 255, 255, 0.15);' : null);
@@ -426,6 +477,7 @@ export class ScreenshotEditor {
     clearForMove() {
         if (!this.marks.length)
             return;
+        this.select(null);
         this.snapshot();
         this.marks = [];
         this.renderInk();
@@ -436,6 +488,9 @@ export class ScreenshotEditor {
         this.blurLayer.destroy_all_children();
         this.textLayer.destroy_all_children();
         this.blurs.clear();
+        this.texts.clear();
+        if (!this.marks.includes(this.selected))
+            this.select(null);
         for (const mark of this.marks) {
             if (mark.tool === 'Blur')
                 this.addBlur(mark);
@@ -471,6 +526,7 @@ export class ScreenshotEditor {
             style: `${this.textStyle(mark.color, mark.thickness)} text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);`});
         this.textLayer.add_child(label);
         label.set_position(...mark.points[0]);
+        this.texts.set(mark, label);
     }
 
     openText(x, y) {
@@ -500,6 +556,128 @@ export class ScreenshotEditor {
         this.root.grab_key_focus();
     }
 
+    monitorAt(x, y) {
+        return Main.layoutManager.monitors.find(m => x >= m.x && x < m.x + m.width &&
+            y >= m.y && y < m.y + m.height) ?? Main.layoutManager.primaryMonitor;
+    }
+
+    windowAt(x, y) {
+        return this.windows.findLast(w => x >= w.x && x < w.x + w.width && y >= w.y && y < w.y + w.height);
+    }
+
+    // Shows which window a click would select while nothing is selected yet.
+    hoverAt(x, y) {
+        const window = this.selecting && !this.drag?.moved ? this.windowAt(x, y) : null;
+        this.windowHover.visible = Boolean(window);
+        if (window) {
+            this.windowHover.set_position(window.x, window.y);
+            this.windowHover.set_size(window.width, window.height);
+        }
+        this.updateLoupe(x, y);
+    }
+
+    updateLoupe(x, y) {
+        const active = this.selecting || this.drag?.handle;
+        if (!active || !this.settings.get_boolean('show-magnifier')) {
+            this.loupe.hide();
+            return;
+        }
+        const pixelX = clamp(Math.floor(x), 0, this.size.width - 1);
+        const pixelY = clamp(Math.floor(y), 0, this.size.height - 1);
+        this.zoom.set_position((LOUPE_SIZE - LOUPE_ZOOM) / 2 - pixelX * LOUPE_ZOOM,
+            (LOUPE_SIZE - LOUPE_ZOOM) / 2 - pixelY * LOUPE_ZOOM);
+        this.loupeLabel.text = `x ${Math.round(pixelX * this.scale)} · y ${Math.round(pixelY * this.scale)}`;
+        const monitor = this.monitorAt(x, y);
+        const height = LOUPE_SIZE + 32;
+        const left = x + 24 + LOUPE_SIZE <= monitor.x + monitor.width ? x + 24 : x - 24 - LOUPE_SIZE;
+        const top = y + 24 + height <= monitor.y + monitor.height ? y + 24 : y - 24 - height;
+        this.loupe.set_position(Math.round(left), Math.round(top));
+        this.loupe.show();
+    }
+
+    toggleLoupe() {
+        this.settings.set_boolean('show-magnifier', !this.settings.get_boolean('show-magnifier'));
+        const [x, y] = global.get_pointer();
+        this.updateLoupe(x, y);
+    }
+
+    commitSelection(area) {
+        const left = Math.max(0, area.x), top = Math.max(0, area.y);
+        this.area = {x: left, y: top,
+            width: Math.min(this.size.width, area.x + area.width) - left,
+            height: Math.min(this.size.height, area.y + area.height) - top};
+        this.windowHover.hide();
+        this.loupe.hide();
+        if (!this.edit) {
+            this.finish('save');
+            return;
+        }
+        this.selecting = false;
+        this.setCursor('default');
+        this.layout();
+    }
+
+    markBox(mark) {
+        const [x, y] = mark.points[0];
+        if (mark.tool === 'Step') {
+            const r = stepRadius(mark.thickness);
+            return [x - r, y - r, 2 * r, 2 * r];
+        }
+        if (mark.tool === 'Text') {
+            const label = this.texts.get(mark);
+            return [x, y, label?.width ?? 1, label?.height ?? 1];
+        }
+        if (['Rectangle', 'Ellipse', 'Blur'].includes(mark.tool))
+            return markBounds(mark);
+        const pad = (mark.tool === 'Highlighter' ? mark.thickness * 3 + 8 : mark.thickness) / 2 +
+            (mark.tool === 'Arrow' ? 12 + mark.thickness * 2.5 : 3);
+        const xs = mark.points.map(p => p[0]), ys = mark.points.map(p => p[1]);
+        const left = Math.min(...xs) - pad, top = Math.min(...ys) - pad;
+        return [left, top, Math.max(...xs) + pad - left, Math.max(...ys) + pad - top];
+    }
+
+    hitTest(x, y) {
+        return this.marks.findLast(mark => {
+            const [left, top, width, height] = this.markBox(mark);
+            if (x < left - 4 || x > left + width + 4 || y < top - 4 || y > top + height + 4)
+                return false;
+            if (!['Pen', 'Highlighter', 'Line', 'Arrow'].includes(mark.tool))
+                return true;
+            const reach = (mark.tool === 'Highlighter' ? mark.thickness * 3 + 8 : mark.thickness) / 2 + 6;
+            const points = mark.points.length > 1 ? mark.points : [mark.points[0], mark.points[0]];
+            return points.slice(1).some((point, i) => distanceToSegment(x, y, points[i], point) <= reach);
+        }) ?? null;
+    }
+
+    select(mark) {
+        this.selected = mark;
+        this.selectionBox.visible = Boolean(mark);
+        if (!mark)
+            return;
+        const [x, y, width, height] = this.markBox(mark);
+        this.selectionBox.set_position(Math.round(x - 4), Math.round(y - 4));
+        this.selectionBox.set_size(Math.round(width + 8), Math.round(height + 8));
+    }
+
+    moveMark(mark, dx, dy) {
+        mark.points = mark.points.map(([x, y]) => [x + dx, y + dy]);
+        if (mark.tool === 'Blur')
+            this.placeBlur(mark);
+        else if (mark.tool === 'Text')
+            this.texts.get(mark)?.set_position(...mark.points[0]);
+        else
+            this.canvas.queue_repaint();
+        this.select(mark);
+    }
+
+    deleteSelected() {
+        if (!this.selected)
+            return;
+        this.snapshot();
+        this.marks = this.marks.filter(mark => mark !== this.selected);
+        this.renderInk();
+    }
+
     press(e) {
         if (e.get_button() !== 1 || this.onControls(e))
             return Clutter.EVENT_PROPAGATE;
@@ -507,19 +685,35 @@ export class ScreenshotEditor {
         this.hidePopups();
         const [x, y] = e.get_coords().map(Math.round);
         if (this.selecting) {
-            this.drag = {select: true, fixedX: x, fixedY: y};
-            this.area = {x, y, width: 0, height: 0};
-            this.layout();
+            const now = GLib.get_monotonic_time() / 1000;
+            const doubleClick = this.lastClick && now - this.lastClick.time <= this.doubleClickTime() &&
+                Math.hypot(x - this.lastClick.x, y - this.lastClick.y) <= 8;
+            this.lastClick = {time: now, x, y};
+            if (doubleClick) {
+                this.cancelLater(this.windowTimer);
+                this.windowTimer = null;
+                this.lastClick = null;
+                const {x: left, y: top, width, height} = this.monitorAt(x, y);
+                this.commitSelection({x: left, y: top, width, height});
+                return Clutter.EVENT_STOP;
+            }
+            this.drag = {select: true, fixedX: x, fixedY: y, moved: false};
             return Clutter.EVENT_STOP;
         }
         const a = this.area;
         const handle = this.handleAt(x, y);
         if (handle) {
             this.drag = {handle, edges: [a.x, a.y, a.x + a.width, a.y + a.height]};
+            this.updateLoupe(x, y);
         } else if (this.inside(x, y)) {
             if (this.tool === 'Move') {
                 this.drag = {move: true, dx: x - a.x, dy: y - a.y, cleared: false};
                 this.setCursor('grabbing');
+            } else if (this.tool === 'Select') {
+                const mark = this.hitTest(x, y);
+                this.select(mark);
+                if (mark)
+                    this.drag = {moveMark: mark, lastX: x, lastY: y, saved: false};
             } else if (this.tool === 'Text') {
                 this.openText(x, y);
             } else {
@@ -534,8 +728,14 @@ export class ScreenshotEditor {
                     this.addBlur(mark);
                 this.canvas.queue_repaint();
             }
+        } else if (this.tool === 'Select') {
+            this.select(null);
         }
         return Clutter.EVENT_STOP;
+    }
+
+    doubleClickTime() {
+        return Clutter.Settings.get_default().double_click_time || 400;
     }
 
     motion(e) {
@@ -543,14 +743,20 @@ export class ScreenshotEditor {
         const {width: W, height: H} = this.size;
         if (!this.drag) {
             this.updateCursor(e, x, y);
+            this.hoverAt(x, y);
             return Clutter.EVENT_PROPAGATE;
         }
         if (this.drag.select) {
             const {fixedX, fixedY} = this.drag;
+            if (!this.drag.moved && Math.hypot(x - fixedX, y - fixedY) < 4)
+                return Clutter.EVENT_STOP;
+            this.drag.moved = true;
+            this.windowHover.hide();
             const edgeX = clamp(x, 0, W), edgeY = clamp(y, 0, H);
             this.area = {x: Math.min(edgeX, fixedX), y: Math.min(edgeY, fixedY),
                 width: Math.abs(edgeX - fixedX), height: Math.abs(edgeY - fixedY)};
             this.layout();
+            this.updateLoupe(x, y);
         } else if (this.drag.handle) {
             let [left, top, right, bottom] = this.drag.edges;
             const {dx, dy} = this.drag.handle;
@@ -564,6 +770,7 @@ export class ScreenshotEditor {
                 bottom = clamp(y, top + 2, H);
             this.area = {x: left, y: top, width: right - left, height: bottom - top};
             this.layout();
+            this.updateLoupe(x, y);
         } else if (this.drag.move) {
             if (!this.drag.cleared) {
                 this.drag.cleared = true;
@@ -573,6 +780,15 @@ export class ScreenshotEditor {
             a.x = clamp(x - this.drag.dx, 0, W - a.width);
             a.y = clamp(y - this.drag.dy, 0, H - a.height);
             this.layout();
+        } else if (this.drag.moveMark) {
+            const drag = this.drag;
+            if (!drag.saved) {
+                drag.saved = true;
+                this.snapshot();
+            }
+            this.moveMark(drag.moveMark, x - drag.lastX, y - drag.lastY);
+            drag.lastX = x;
+            drag.lastY = y;
         } else {
             const mark = this.drag.mark;
             if (FREEHAND.has(mark.tool))
@@ -592,17 +808,27 @@ export class ScreenshotEditor {
         if (!drag)
             return Clutter.EVENT_PROPAGATE;
         if (drag.select) {
-            if (this.area.width < 4 || this.area.height < 4) {
+            if (drag.moved && this.area.width >= 4 && this.area.height >= 4) {
+                this.commitSelection(this.area);
+            } else if (!drag.moved) {
+                // A click selects the window under it, after waiting to see if it becomes a double-click.
                 this.area = null;
                 this.layout();
-            } else if (!this.edit) {
-                this.finish('save');
+                const window = this.windowAt(drag.fixedX, drag.fixedY);
+                this.cancelLater(this.windowTimer);
+                this.windowTimer = window ? this.later(this.doubleClickTime(), () => {
+                    this.windowTimer = null;
+                    if (this.selecting)
+                        this.commitSelection(window);
+                }) : null;
             } else {
-                this.selecting = false;
+                this.area = null;
                 this.layout();
             }
         } else if (drag.move) {
             this.setCursor('grab');
+        } else if (drag.handle) {
+            this.loupe.hide();
         } else if (drag.mark && !FREEHAND.has(drag.mark.tool) && drag.mark.points.length < 2) {
             this.marks.pop();
             this.undoStack.pop();
@@ -619,7 +845,7 @@ export class ScreenshotEditor {
         else if (this.handleAt(x, y))
             this.setCursor(this.handleAt(x, y).cursor);
         else if (this.inside(x, y))
-            this.setCursor(this.tool === 'Move' ? 'grab' : this.tool === 'Text' ? 'text' : 'crosshair');
+            this.setCursor({Move: 'grab', Select: 'default', Text: 'text'}[this.tool] ?? 'crosshair');
         else
             this.setCursor('default');
     }
@@ -637,29 +863,50 @@ export class ScreenshotEditor {
         if (symbol === Clutter.KEY_Escape) {
             if (this.palette.visible || this.widthPicker.visible)
                 this.hidePopups();
+            else if (this.selected)
+                this.select(null);
             else
                 this.finish(false);
             return Clutter.EVENT_STOP;
         }
-        if (this.selecting || !this.area)
-            return Clutter.EVENT_STOP;
         const state = e.get_state();
         const letter = String.fromCodePoint(Clutter.keysym_to_unicode(symbol) || 32).toLowerCase();
-        if (state & Clutter.ModifierType.CONTROL_MASK) {
-            if (letter === 'z' && state & Clutter.ModifierType.SHIFT_MASK || letter === 'y')
+        const ctrl = state & Clutter.ModifierType.CONTROL_MASK;
+        const shift = state & Clutter.ModifierType.SHIFT_MASK;
+        if (letter === 'z' && !ctrl) {
+            this.toggleLoupe();
+            return Clutter.EVENT_STOP;
+        }
+        if (this.selecting || !this.area)
+            return Clutter.EVENT_STOP;
+        if (ctrl) {
+            if (letter === 'z' && shift || letter === 'y')
                 this.history(this.redoStack, this.undoStack);
             else if (letter === 'z')
                 this.history(this.undoStack, this.redoStack);
             else if (letter === 's')
                 this.finish('save');
+            else if (letter === 'c' && shift && this.hasOcr)
+                this.finish('text');
             else if (letter === 'c')
                 this.finish('copy');
+            else if (letter === 'p')
+                this.finish('pin');
             else
                 return Clutter.EVENT_PROPAGATE;
             return Clutter.EVENT_STOP;
         }
+        if ((symbol === Clutter.KEY_Delete || symbol === Clutter.KEY_BackSpace) && this.selected) {
+            this.deleteSelected();
+            return Clutter.EVENT_STOP;
+        }
         if (NUDGE[symbol]) {
-            const step = state & Clutter.ModifierType.SHIFT_MASK ? 10 : 1;
+            const step = shift ? 10 : 1;
+            if (this.selected) {
+                this.snapshot();
+                this.moveMark(this.selected, NUDGE[symbol][0] * step, NUDGE[symbol][1] * step);
+                return Clutter.EVENT_STOP;
+            }
             const a = this.area;
             this.clearForMove();
             a.x = clamp(a.x + NUDGE[symbol][0] * step, 0, this.size.width - a.width);
@@ -668,7 +915,7 @@ export class ScreenshotEditor {
             return Clutter.EVENT_STOP;
         }
         const name = KEYS[letter];
-        if (!name)
+        if (!name || !this.buttons[name])
             return Clutter.EVENT_PROPAGATE;
         this.buttons[name].emit('clicked', 1);
         return Clutter.EVENT_STOP;
@@ -679,6 +926,7 @@ export class ScreenshotEditor {
             return;
         this.commitText();
         this.hidePopups();
+        this.select(null);
         this.chrome.hide();
         this.resolve(action);
         this.resolve = null;
