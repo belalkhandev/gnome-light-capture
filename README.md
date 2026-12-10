@@ -159,9 +159,10 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
 - Reduce background noise in the microphone (Off, Low, Medium or High) with WebRTC noise suppression,
   which also filters out low rumble. It runs on your computer and needs `gstreamer1.0-plugins-bad`.
 - Record to `Videos/Screencasts` as MP4 (H.264) at the full native resolution. "Start recording" in the
-  top bar menu opens a bar with Screen, Window and Area (or press `S`, `W`, `A`): click a screen, click a window,
-  or drag an area. The choice stays outlined, and recording starts when you press Start recording (or `Enter`).
-  You can choose again before starting; `Esc` cancels.
+  top bar menu opens a compact bar at the bottom of the screen: Screen, Window and Area (or `S`, `W`, `A`),
+  switches for the microphone, system sound and the countdown (Off, 3 or 5 seconds), a red Record button
+  and ×. The screen under the pointer is chosen at start, so one click on Record records it; click a window
+  or drag an area to record those instead. It opens in the mode you used last. `Enter` records, `Esc` closes.
 - `Ctrl` + `Shift` + `Print` records a whole monitor right away; with more than one monitor,
   each screen shows its number while you choose.
 - Pause and resume a recording from the top bar menu or with `Ctrl` + `Alt` + `Print`.

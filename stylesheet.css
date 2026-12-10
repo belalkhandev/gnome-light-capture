@@ -198,15 +198,6 @@
   background-color: rgba(224, 27, 36, 0.08);
 }
 
-.lc-record-hint {
-  spacing: 8px;
-  padding: 6px 6px 6px 14px;
-}
-
-.lc-record-hint-text {
-  color: #f1eff4;
-  font-size: 14px;
-}
 
 .lc-color-picker {
   spacing: 10px;
@@ -226,24 +217,15 @@
 }
 
 .lc-record-hover {
-  border: 2px solid rgba(255, 255, 255, 0.85);
+  border: 3px solid rgba(224, 27, 36, 0.55);
   border-radius: 6px;
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: rgba(224, 27, 36, 0.05);
 }
 
 .lc-pin-action:checked {
   background-color: rgba(255, 255, 255, 0.18);
 }
 
-.lc-record-start {
-  background-color: #e01b24;
-  color: white;
-  font-weight: bold;
-}
-
-.lc-record-start:hover {
-  background-color: #f0313a;
-}
 
 .lc-record-extra {
   color: white;
@@ -291,4 +273,72 @@
 
 .lc-record-extra:checked {
   background-color: #2190a4;
+}
+
+.lc-record-pill {
+  background-color: rgba(28, 27, 31, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 22px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  padding: 7px;
+  spacing: 4px;
+}
+
+.lc-pill-button {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  color: #f1eff4;
+}
+
+.lc-pill-button.lc-pill-wide {
+  width: auto;
+  padding: 0 12px;
+  font-weight: 500;
+}
+
+.lc-pill-button:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.lc-pill-button:checked {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: white;
+}
+
+.lc-pill-button:off {
+  color: #8e8896;
+}
+
+.lc-pill-record {
+  height: 46px;
+  border-radius: 99px;
+  padding: 0 20px 0 16px;
+  background-color: #e01b24;
+  color: white;
+  font-weight: bold;
+  font-size: 15px;
+}
+
+.lc-pill-record:hover {
+  background-color: #f0313a;
+}
+
+.lc-pill-dot {
+  background-color: white;
+  border-radius: 99px;
+}
+
+.lc-pill-close {
+  width: 36px;
+  height: 36px;
+  margin-left: 4px;
+  border-radius: 99px;
+  color: #d9d4de;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.lc-pill-close:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+  color: white;
 }

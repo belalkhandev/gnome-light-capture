@@ -35,7 +35,7 @@ export class Recorder {
         this.dir = dir;
         this.onChange = onChange;
         this.sourcePicker = new SourcePicker();
-        this.targetPicker = new RecordTargetPicker();
+        this.targetPicker = new RecordTargetPicker(settings);
         this.helpers = new HelperProcesses();
         this.cancellable = new Gio.Cancellable();
         this.recording = null;

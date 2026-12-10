@@ -148,6 +148,26 @@ export function paintToolIcon(cr, name, color = '#ff3b30') {
         line(18.5, 2, 18.5, 9);
         line(15, 5.5, 22, 5.5);
         break;
+    case 'Timer':
+        cr.arc(12, 13.5, 7.5, 0, Math.PI * 2);
+        line(12, 9.5, 12, 13.5, 14.5, 16);
+        line(9.5, 2.5, 14.5, 2.5);
+        break;
+    case 'Screen':
+        roundRect(3, 4, 18, 12, 2);
+        line(8, 20, 16, 20);
+        line(12, 16, 12, 20);
+        break;
+    case 'Window':
+        roundRect(3, 5, 18, 14, 2);
+        line(3, 9, 21, 9);
+        break;
+    case 'Area':
+        line(4, 8, 4, 4, 8, 4);
+        line(16, 4, 20, 4, 20, 8);
+        line(20, 16, 20, 20, 16, 20);
+        line(8, 20, 4, 20, 4, 16);
+        break;
     case 'Color':
         cr.moveTo(12, 3.5);
         cr.curveTo(10, 6.8, 6, 10.3, 6, 14);

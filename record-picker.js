@@ -1,20 +1,17 @@
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {paintToolIcon} from './tool-icons.js';
 
 const shellMajor = parseInt(Config.PACKAGE_VERSION.split('.')[0]);
 const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 const WINDOW_TYPES = new Set([Meta.WindowType.NORMAL, Meta.WindowType.DIALOG,
     Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY]);
 const MODES = [['Screen', 's'], ['Window', 'w'], ['Area', 'a']];
-const PROMPTS = {
-    null: 'Choose what to record',
-    Screen: 'Click a screen',
-    Window: 'Click a window',
-    Area: 'Drag an area',
-};
+const PROMPTS = {Window: 'Click a window', Area: 'Drag an area'};
 
 function setCursor(actor, crosshair) {
     if (shellMajor >= 50)
@@ -23,9 +20,28 @@ function setCursor(actor, crosshair) {
         global.display.set_cursor(crosshair ? Meta.Cursor.CROSSHAIR : Meta.Cursor.DEFAULT);
 }
 
-// Chooses what to record on the live screen. First pick Screen, Window or Area in the bar, then click
-// a screen, click a window or drag an area. Recording starts with the Start recording button (or Enter).
+function paintedIcon(name) {
+    const area = new St.DrawingArea({width: 22, height: 22, x_align: Clutter.ActorAlign.CENTER,
+        y_align: Clutter.ActorAlign.CENTER});
+    area.connect('repaint', actor => {
+        const cr = actor.get_context();
+        const [width, height] = actor.get_surface_size();
+        cr.scale(width / 24, height / 24);
+        paintToolIcon(cr, name);
+        cr.$dispose();
+    });
+    return area;
+}
+
+// Chooses what to record on the live screen, from a compact pill at the bottom:
+// [Screen] [Window] [Area] | [Microphone] [System sound] | Record | ×
+// It opens in the mode used last, with the screen under the pointer already chosen in Screen mode,
+// so one click on Record is enough. Click a window, click a screen or drag an area to choose.
 export class RecordTargetPicker {
+    constructor(settings) {
+        this.settings = settings;
+    }
+
     pick() {
         if (this.root)
             return Promise.resolve(null);
@@ -37,8 +53,6 @@ export class RecordTargetPicker {
 
     open() {
         const {width, height} = global.stage;
-        this.mode = null;
-        this.selection = null;
         this.root = new St.Widget({width, height, reactive: true, can_focus: true});
         this.hoverTarget = new St.Widget({style_class: 'lc-record-hover', visible: false});
         this.root.add_child(this.hoverTarget);
@@ -46,21 +60,42 @@ export class RecordTargetPicker {
         this.root.add_child(this.chosenTarget);
         this.targetLabel = new St.Label({style_class: 'lc-notice', visible: false});
         this.root.add_child(this.targetLabel);
+        this.prompt = new St.Label({style_class: 'lc-notice', visible: false});
+        this.root.add_child(this.prompt);
+        this.tooltip = new St.Label({style_class: 'lc-tooltip', visible: false});
 
-        this.bar = new St.BoxLayout({style_class: 'lc-bar lc-record-hint'});
+        this.bar = new St.BoxLayout({style_class: 'lc-record-pill', reactive: true});
         this.modeButtons = new Map();
         for (const [mode, key] of MODES) {
-            const button = this.barButton(mode, () => this.setMode(mode));
-            button.accessible_name = `${mode} (${key.toUpperCase()})`;
-            this.modeButtons.set(mode, button);
+            this.modeButtons.set(mode, this.pillButton(paintedIcon(mode), `${mode}   ${key.toUpperCase()}`,
+                () => this.setMode(mode)));
         }
-        this.bar.add_child(new St.Widget({style_class: 'lc-separator', y_align: Clutter.ActorAlign.CENTER}));
-        this.status = new St.Label({style_class: 'lc-record-hint-text', y_align: Clutter.ActorAlign.CENTER});
-        this.bar.add_child(this.status);
-        this.startButton = this.barButton('Start recording', () => this.start());
-        this.startButton.add_style_class_name('lc-record-start');
-        this.barButton('Cancel', () => this.done(null));
+        this.separator();
+        this.micIcon = new St.Icon({icon_size: 20});
+        this.micButton = this.pillButton(this.micIcon, '', () => this.toggleSetting('record-mic'));
+        this.systemIcon = new St.Icon({icon_size: 20});
+        this.systemButton = this.pillButton(this.systemIcon, '', () => this.toggleSetting('record-system-sound'));
+        const timerBox = new St.BoxLayout({style: 'spacing: 6px;'});
+        timerBox.add_child(paintedIcon('Timer'));
+        this.countdownLabel = new St.Label({y_align: Clutter.ActorAlign.CENTER});
+        timerBox.add_child(this.countdownLabel);
+        this.countdownButton = this.pillButton(timerBox, '', () => this.cycleCountdown());
+        this.countdownButton.add_style_class_name('lc-pill-wide');
+        this.separator();
+        const recordBox = new St.BoxLayout({style: 'spacing: 8px;'});
+        recordBox.add_child(new St.Widget({style_class: 'lc-pill-dot', width: 12, height: 12,
+            y_align: Clutter.ActorAlign.CENTER}));
+        recordBox.add_child(new St.Label({text: 'Record', y_align: Clutter.ActorAlign.CENTER}));
+        this.startButton = new St.Button({style_class: 'lc-pill-record', child: recordBox, can_focus: true,
+            accessible_name: 'Start recording'});
+        this.startButton.connect('clicked', () => this.start());
+        this.bar.add_child(this.startButton);
+        const closeButton = new St.Button({style_class: 'lc-pill-close', can_focus: true, accessible_name: 'Close',
+            child: new St.Icon({icon_name: 'window-close-symbolic', icon_size: 16})});
+        closeButton.connect('clicked', () => this.done(null));
+        this.bar.add_child(closeButton);
         this.root.add_child(this.bar);
+        this.root.add_child(this.tooltip);
 
         this.root.connect('button-press-event', (_actor, e) => this.press(e));
         this.root.connect('motion-event', (_actor, e) => this.motion(e));
@@ -69,28 +104,67 @@ export class RecordTargetPicker {
         Main.uiGroup.add_child(this.root);
         this.grab = Main.pushModal(this.root);
         this.root.grab_key_focus();
-        this.sync();
         const [x, y] = global.get_pointer();
         this.placeBar(x, y);
+        const last = this.settings.get_string('record-last-mode');
+        this.setMode(MODES.some(([mode]) => mode === last) ? last : 'Screen');
     }
 
-    barButton(label, action) {
-        const button = new St.Button({style_class: 'lc-pin-action', label, can_focus: true});
+    pillButton(child, tip, action) {
+        const button = new St.Button({style_class: 'lc-pill-button', child, can_focus: true});
         button.connect('clicked', action);
+        button.connect('notify::hover', () => this.showTip(button));
+        button.tip = tip;
+        if (tip)
+            button.accessible_name = tip.replace(/\s+\S$/, '');
         this.bar.add_child(button);
         return button;
     }
 
+    separator() {
+        this.bar.add_child(new St.Widget({style_class: 'lc-separator', y_align: Clutter.ActorAlign.CENTER}));
+    }
+
+    showTip(button) {
+        if (!button.hover || !button.tip) {
+            this.tooltip.hide();
+            return;
+        }
+        this.tooltip.text = button.tip;
+        const [, width] = this.tooltip.get_preferred_width(-1);
+        const [, height] = this.tooltip.get_preferred_height(-1);
+        const [x, y] = button.get_transformed_position();
+        this.tooltip.set_position(Math.round(x + button.width / 2 - width / 2), Math.round(y - height - 10));
+        this.tooltip.show();
+    }
+
+    toggleSetting(key) {
+        this.settings.set_boolean(key, !this.settings.get_boolean(key));
+        this.sync();
+        this.showTip(key === 'record-mic' ? this.micButton : this.systemButton);
+    }
+
+    // Off, 3 seconds, 5 seconds, then off again.
+    cycleCountdown() {
+        const now = this.settings.get_int('record-countdown');
+        this.settings.set_int('record-countdown', now === 0 ? 3 : now === 3 ? 5 : 0);
+        this.sync();
+        this.showTip(this.countdownButton);
+    }
+
     setMode(mode) {
         this.mode = mode;
+        this.settings.set_string('record-last-mode', mode);
         this.selection = null;
         this.hoverTarget.hide();
-        this.sync();
         const [x, y] = global.get_pointer();
+        if (mode === 'Screen')
+            this.selection = this.candidateAt(x, y);
+        this.sync();
         this.hover(x, y);
     }
 
-    // Updates the bar and the chosen outline to match the mode and selection.
+    // Updates the pill and the chosen outline to match the mode, the sound settings and the selection.
     sync() {
         for (const [mode, button] of this.modeButtons) {
             if (mode === this.mode)
@@ -98,23 +172,44 @@ export class RecordTargetPicker {
             else
                 button.remove_style_pseudo_class('checked');
         }
+        const mic = this.settings.get_boolean('record-mic');
+        const system = this.settings.get_boolean('record-system-sound');
+        this.micIcon.icon_name = mic ? 'audio-input-microphone-symbolic' : 'microphone-sensitivity-muted-symbolic';
+        this.systemIcon.icon_name = system ? 'audio-volume-high-symbolic' : 'audio-volume-muted-symbolic';
+        this.micButton.tip = `Microphone ${mic ? 'on' : 'off'}`;
+        this.systemButton.tip = `System sound ${system ? 'on' : 'off'}`;
+        this.micButton.accessible_name = this.micButton.tip;
+        this.systemButton.accessible_name = this.systemButton.tip;
+        const countdown = this.settings.get_int('record-countdown');
+        this.countdownLabel.text = countdown ? `${countdown} s` : 'Off';
+        this.countdownButton.tip = countdown ? `Countdown ${countdown} seconds` : 'Countdown off';
+        this.countdownButton.accessible_name = this.countdownButton.tip;
+        for (const [button, on] of [[this.micButton, mic], [this.systemButton, system],
+            [this.countdownButton, countdown > 0]]) {
+            if (on)
+                button.remove_style_pseudo_class('off');
+            else
+                button.add_style_pseudo_class('off');
+        }
         const ready = Boolean(this.selection);
         this.startButton.reactive = ready;
         this.startButton.can_focus = ready;
         this.startButton.opacity = ready ? 255 : 110;
-        this.status.text = ready ? this.selection.label : PROMPTS[this.mode];
         setCursor(this.root, this.mode === 'Area');
         if (ready) {
-            this.chosenTarget.set_position(this.selection.rect.x, this.selection.rect.y);
-            this.chosenTarget.set_size(this.selection.rect.width, this.selection.rect.height);
+            const {rect, label} = this.selection;
+            this.chosenTarget.set_position(rect.x, rect.y);
+            this.chosenTarget.set_size(rect.width, rect.height);
             this.chosenTarget.show();
-            this.showLabel(this.selection.rect, this.selection.label);
+            this.showLabel(rect, label);
+            this.prompt.hide();
         } else {
             this.chosenTarget.hide();
             this.targetLabel.hide();
+            this.prompt.text = PROMPTS[this.mode] ?? '';
+            this.prompt.visible = Boolean(this.prompt.text);
         }
-        if (this.hintMonitor)
-            this.centerBar();
+        this.centerBar();
     }
 
     monitorAt(x, y) {
@@ -124,17 +219,30 @@ export class RecordTargetPicker {
 
     placeBar(x, y) {
         const monitor = this.monitorAt(x, y);
-        if (monitor === this.hintMonitor)
+        if (monitor === this.barMonitor)
             return;
-        this.hintMonitor = monitor;
+        this.barMonitor = monitor;
         this.centerBar();
     }
 
     centerBar() {
-        const monitor = this.hintMonitor;
+        const monitor = this.barMonitor;
+        if (!monitor)
+            return;
         const [, barWidth] = this.bar.get_preferred_width(-1);
+        const [, barHeight] = this.bar.get_preferred_height(-1);
         this.bar.set_position(Math.round(monitor.x + (monitor.width - barWidth) / 2),
-            monitor.y + Main.panel.height + 16);
+            monitor.y + monitor.height - barHeight - 28);
+        this.placePrompt();
+    }
+
+    placePrompt() {
+        if (!this.prompt.visible || !this.barMonitor)
+            return;
+        const [, width] = this.prompt.get_preferred_width(-1);
+        const [, height] = this.prompt.get_preferred_height(-1);
+        this.prompt.set_position(Math.round(this.bar.x + (this.bar.width - width) / 2),
+            Math.round(this.bar.y - height - 12));
     }
 
     windowAt(x, y) {
@@ -191,7 +299,7 @@ export class RecordTargetPicker {
     }
 
     press(e) {
-        if (e.get_button() !== 1 || this.onBar(e) || !this.mode)
+        if (e.get_button() !== 1 || this.onBar(e))
             return Clutter.EVENT_PROPAGATE;
         const [x, y] = e.get_coords();
         this.drag = {x: Math.round(x), y: Math.round(y), moved: false};
@@ -278,7 +386,7 @@ export class RecordTargetPicker {
         this.grab = null;
         this.root.destroy();
         this.root = null;
-        this.hintMonitor = null;
+        this.barMonitor = null;
         const resolve = this.resolve;
         this.resolve = null;
         resolve?.(null);

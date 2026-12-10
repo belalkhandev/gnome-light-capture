@@ -18,6 +18,10 @@
     <key name="click-sound" type="b"><default>false</default></key>
     <key name="record-mic" type="b"><default>false</default></key>
     <key name="record-system-sound" type="b"><default>false</default></key>
+    <key name="record-last-mode" type="s">
+      <choices><choice value="Screen"/><choice value="Window"/><choice value="Area"/></choices>
+      <default>'Screen'</default>
+    </key>
     <key name="record-countdown" type="i">
       <range min="0" max="10"/>
       <default>3</default>
