@@ -37,6 +37,30 @@ class Indicator extends PanelMenu.Button {
             accessible_name: 'Pause recording'});
         this.pauseButton.connect('clicked', () => actions.pause());
         this.recordControls.add_child(this.pauseButton);
+        this.micIcon = new St.Icon({icon_name: 'microphone-sensitivity-high-symbolic', style_class: 'lc-record-icon'});
+        this.micButton = new St.Button({style_class: 'lc-record-extra', child: this.micIcon, can_focus: true,
+            accessible_name: 'Mute microphone'});
+        this.micButton.connect('clicked', () => actions.mute());
+        this.recordControls.add_child(this.micButton);
+        // Discard asks once: the first click turns the button into "Discard?", a second click within 4 s discards.
+        this.discardIcon = new St.Icon({icon_name: 'window-close-symbolic', style_class: 'lc-record-icon'});
+        this.discardButton = new St.Button({style_class: 'lc-record-extra', child: this.discardIcon, can_focus: true,
+            accessible_name: 'Discard recording'});
+        this.discardButton.connect('clicked', () => {
+            if (this.discardTimer) {
+                this.resetDiscard();
+                actions.discard();
+                return;
+            }
+            this.discardButton.child = new St.Label({text: 'Discard?', y_align: Clutter.ActorAlign.CENTER});
+            this.discardButton.add_style_pseudo_class('confirm');
+            this.discardTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 4, () => {
+                this.discardTimer = 0;
+                this.resetDiscard();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        this.recordControls.add_child(this.discardButton);
         this.elapsed = actions.elapsed;
         this.clock = 0;
         this.add_child(box);
@@ -54,6 +78,7 @@ class Indicator extends PanelMenu.Button {
         this.recordingSwitches = [
             this.addSwitch('Recording click sound', 'click-sound'),
             this.addSwitch('Record microphone', 'record-mic'),
+            this.addSwitch('Record system sound', 'record-system-sound'),
             this.addSwitch('Show pointer in video', 'show-cursor'),
         ];
         this.recordItem = this.menu.addAction('Start recording…', () => actions.record());
@@ -82,9 +107,28 @@ class Indicator extends PanelMenu.Button {
         this.delayMenu.visible = left === 0;
     }
 
-    setRecording(active, paused) {
+    resetDiscard() {
+        if (this.discardTimer)
+            GLib.Source.remove(this.discardTimer);
+        this.discardTimer = 0;
+        this.discardButton.child = this.discardIcon;
+        this.discardButton.remove_style_pseudo_class('confirm');
+    }
+
+    setRecording(active, paused, muted = false, mic = false) {
         this.visible = !active;
         this.recordingItem.visible = active;
+        const extras = this.settings.get_boolean('show-record-extras');
+        this.micButton.visible = active && extras && mic;
+        this.discardButton.visible = active && extras;
+        this.micIcon.icon_name = muted ? 'microphone-sensitivity-muted-symbolic' : 'microphone-sensitivity-high-symbolic';
+        this.micButton.accessible_name = muted ? 'Unmute microphone' : 'Mute microphone';
+        if (muted)
+            this.micButton.add_style_pseudo_class('muted');
+        else
+            this.micButton.remove_style_pseudo_class('muted');
+        if (!active)
+            this.resetDiscard();
         this.pauseIcon.icon_name = paused ? 'media-playback-start-symbolic' : 'media-playback-pause-symbolic';
         this.pauseButton.accessible_name = paused ? 'Resume recording' : 'Pause recording';
         if (paused)
@@ -116,6 +160,7 @@ class Indicator extends PanelMenu.Button {
     }
 
     destroy() {
+        this.resetDiscard();
         this.recordingItem.destroy();
         if (this.clock)
             GLib.Source.remove(this.clock);

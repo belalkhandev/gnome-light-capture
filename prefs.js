@@ -49,6 +49,14 @@ export default class LightCapturePreferences extends ExtensionPreferences {
         const recording = group('Recordings');
         recording.description = 'Changes apply when you start a recording.';
         toggle(recording, 'record-mic', 'Record microphone');
+        toggle(recording, 'record-system-sound', 'Record system sound').subtitle =
+            'What you hear from the speakers, mixed with the microphone when both are on.';
+        choice(recording, 'record-countdown', 'Countdown before recording',
+            [[0, 'Off'], [3, '3 seconds'], [5, '5 seconds']]);
+        toggle(recording, 'show-record-frame', 'Show a frame around the area or window').subtitle =
+            'Drawn just outside, so it is not in the video.';
+        toggle(recording, 'show-record-extras', 'Mute and discard buttons in the top bar');
+        toggle(recording, 'show-click-ripple', 'Show click ripples');
         toggle(recording, 'show-cursor', 'Include mouse pointer');
         choice(recording, 'video-quality', 'Video quality', [
             ['standard', 'Standard'], ['high', 'High'], ['best', 'Best'],

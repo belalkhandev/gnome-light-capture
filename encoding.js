@@ -57,3 +57,19 @@ export function noiseFilter(level) {
         `! webrtcdsp echo-cancel=false noise-suppression=true noise-suppression-level=${NOISE[level]} ` +
         'high-pass-filter=true gain-control=false ! ';
 }
+
+// Audio for the video: the microphone, the computer's sound (the default output's monitor), or both
+// mixed. The microphone gets the noise filter and a volume element named micvol for muting.
+// The valve named micgate is used to pause the sound together with the video.
+export function audioChain({mic, system, noise}, encoder) {
+    if (!mic && !system)
+        return '';
+    const raw = 'audio/x-raw,format=S16LE,rate=48000,channels=2';
+    const micSource = `pulsesrc do-timestamp=true ! ${noiseFilter(noise)}audioconvert ! audioresample ` +
+        `! volume name=micvol ! audioconvert ! ${raw} `;
+    const systemSource = `pulsesrc device=@DEFAULT_MONITOR@ do-timestamp=true ! audioconvert ! audioresample ! ${raw} `;
+    const output = `valve name=micgate ! audioconvert ! ${encoder} ! queue ! mux. `;
+    if (mic && system)
+        return `audiomixer name=amix ! ${output}${micSource}! queue ! amix. ${systemSource}! queue ! amix. `;
+    return `${mic ? micSource : systemSource}! ${output}`;
+}

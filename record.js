@@ -4,8 +4,8 @@ import GdkPixbuf from 'gi://GdkPixbuf';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {exit} from 'system';
-import {RIPPLE_COLOR, RIPPLE_DURATION, RIPPLE_SIZE, rippleRadii} from './ripple.js';
-import {chooseFormat, noiseFilter} from './encoding.js';
+import {RIPPLE_COLOR, RIPPLE_DURATION, RIPPLE_SIZE, RIPPLE_WIDTH, rippleRadii} from './ripple.js';
+import {audioChain, chooseFormat} from './encoding.js';
 
 const service = 'org.gnome.Mutter.ScreenCast';
 const root = '/org/gnome/Mutter/ScreenCast';
@@ -55,7 +55,8 @@ function ripple(progress) {
     for (let y = 0; y < RIPPLE_SIZE; y++) {
         for (let x = 0; x < RIPPLE_SIZE; x++) {
             const distance = Math.hypot(x + 0.5 - center, y + 0.5 - center);
-            const coverage = Math.max(0, ...radii.map(radius => 1 - Math.abs(distance - radius)));
+            const coverage = Math.max(0, ...radii.map(radius =>
+                Math.min(1, RIPPLE_WIDTH / 2 + 0.5 - Math.abs(distance - radius))));
             pixels.set([...RIPPLE_COLOR, Math.round(255 * coverage * (1 - progress))], (y * RIPPLE_SIZE + x) * 4);
         }
     }
@@ -114,10 +115,7 @@ function startStream(_connection, _sender, _path, _iface, _signal, parameters) {
             `! video/x-raw,max-framerate=${framerate}/1 ! valve name=gate drop=true ${window}! videoconvert ` +
             '! videoscale ! capsfilter name=size caps=video/x-raw,format=I420,pixel-aspect-ratio=1/1 ' +
             `! queue ! ${format.video} ! queue ! mux. `;
-        const audio = config.mic
-            ? `pulsesrc do-timestamp=true ! ${noiseFilter(config.noise)}audioconvert ! audioresample ! valve name=micgate ` +
-              `! ${format.audio} ! queue ! mux. `
-            : '';
+        const audio = audioChain({mic: config.mic, system: config.system, noise: config.noise}, format.audio);
         pipeline = Gst.parse_launch(`${video}${audio}${format.muxer} name=mux ! filesink name=file`);
         pipeline.use_clock(Gst.SystemClock.obtain());
         pipeline.get_by_name('file').location = path;
@@ -200,6 +198,12 @@ function onCommand() {
             pause();
         else
             resume();
+        return GLib.SOURCE_CONTINUE;
+    }
+    if (command === 'mute' || command === 'unmute') {
+        const volume = pipeline?.get_by_name('micvol');
+        if (volume)
+            volume.mute = command === 'mute';
         return GLib.SOURCE_CONTINUE;
     }
     if (!isWindow)

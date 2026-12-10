@@ -33,7 +33,8 @@ export default class LightCapture extends Extension {
         this.settings = this.getSettings();
         this.screenshots = new Screenshots(this.settings, left => this.indicator?.setCountdown(left));
         this.recorder = new Recorder(this.settings, this.path,
-            () => this.indicator.setRecording(this.recorder.active, this.recorder.paused));
+            () => this.indicator.setRecording(this.recorder.active, this.recorder.paused, this.recorder.muted,
+                this.recorder.hasMic));
         this.indicator = new Indicator(this.settings, {
             screenshot: edit => this.screenshots.take(edit, MENU_CLOSE_DELAY_MS),
             repeat: () => this.screenshots.repeat(),
@@ -41,6 +42,8 @@ export default class LightCapture extends Extension {
             cancelDelay: () => this.screenshots.cancelCountdown(),
             record: () => this.recorder.toggle(),
             pause: () => this.recorder.togglePause(),
+            mute: () => this.recorder.toggleMute(),
+            discard: () => this.recorder.discard(),
             elapsed: () => this.recorder?.elapsed ?? 0,
             preferences: () => this.openPreferences(),
         });

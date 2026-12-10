@@ -162,7 +162,14 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
 - `Ctrl` + `Shift` + `Print` records a whole monitor right away; with more than one monitor,
   each screen shows its number while you choose.
 - Pause and resume a recording from the top bar menu or with `Ctrl` + `Alt` + `Print`.
-- Optional microphone audio, mouse pointer and click highlight in recordings.
+- Record the microphone, the computer's sound (what you hear from the speakers), or both mixed into one track.
+- A 3, 2, 1 countdown before recording starts (Off, 3 or 5 seconds; `Esc` cancels).
+- A red frame just outside the recorded area or window shows what is being recorded; it is not in the video.
+- While recording, the top bar also has a microphone button to mute and unmute, and a discard button
+  that asks once ("Discard?") and then stops without saving.
+- The "Recording saved" notification shows the length and size, with Play, Show in Files, Copy and Delete buttons.
+- Optional mouse pointer and a red ring on each click in recordings.
+- Every one of these can be turned on or off in the settings.
 - Optional click sounds mixed into the finished video.
 
 ## Shortcuts

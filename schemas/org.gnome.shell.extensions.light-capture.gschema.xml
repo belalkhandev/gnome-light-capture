@@ -14,6 +14,14 @@
     <key name="shutter-sound" type="b"><default>true</default></key>
     <key name="click-sound" type="b"><default>false</default></key>
     <key name="record-mic" type="b"><default>false</default></key>
+    <key name="record-system-sound" type="b"><default>false</default></key>
+    <key name="record-countdown" type="i">
+      <range min="0" max="10"/>
+      <default>3</default>
+    </key>
+    <key name="show-record-frame" type="b"><default>true</default></key>
+    <key name="show-record-extras" type="b"><default>true</default></key>
+    <key name="show-click-ripple" type="b"><default>true</default></key>
     <key name="show-cursor" type="b"><default>true</default></key>
     <key name="video-quality" type="s">
       <choices><choice value="standard"/><choice value="high"/><choice value="best"/></choices>

@@ -2,13 +2,15 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {RIPPLE_COLOR, RIPPLE_DURATION, RIPPLE_SIZE, rippleRadii} from './ripple.js';
+import {RIPPLE_COLOR, RIPPLE_DURATION, RIPPLE_SIZE, RIPPLE_WIDTH, rippleRadii} from './ripple.js';
 
 const masks = [Clutter.ModifierType.BUTTON1_MASK, Clutter.ModifierType.BUTTON2_MASK,
     Clutter.ModifierType.BUTTON3_MASK];
 
 export class RecordingEffects {
-    constructor(clickSound, acceptsClick, onClick) {
+    // showRipple: draw the red ring on screen (and, for windows, call onClick to draw it into the video).
+    constructor(clickSound, acceptsClick, onClick, showRipple = true) {
+        this.showRipple = showRipple;
         this.started = GLib.get_monotonic_time();
         this.pausedAt = null;
         this.clicks = [];
@@ -51,6 +53,8 @@ export class RecordingEffects {
             return;
         if (this.clickSound)
             this.clicks.push((GLib.get_monotonic_time() - this.started) / 1000000);
+        if (!this.showRipple)
+            return;
         this.onClick?.(x, y);
         const wave = new St.DrawingArea({reactive: false, width: RIPPLE_SIZE, height: RIPPLE_SIZE});
         wave.set_position(Math.round(x - RIPPLE_SIZE / 2), Math.round(y - RIPPLE_SIZE / 2));
@@ -59,7 +63,7 @@ export class RecordingEffects {
             const cr = area.get_context();
             const progress = timeline.get_progress();
             cr.setSourceRGBA(...RIPPLE_COLOR.map(value => value / 255), 1 - progress);
-            cr.setLineWidth(1);
+            cr.setLineWidth(RIPPLE_WIDTH);
             for (const radius of rippleRadii(progress)) {
                 cr.newSubPath();
                 cr.arc(RIPPLE_SIZE / 2, RIPPLE_SIZE / 2, radius, 0, Math.PI * 2);
