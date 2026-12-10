@@ -10,6 +10,33 @@ Supports GNOME Shell 46, 47, 48, 49 and 50.
 | ![Top bar menu](screenshots/menu.png) | ![Choosing what to record](screenshots/record-choice.png) |
 | ![Pause, resume or stop a running recording](screenshots/recording-paused.png) | ![Each monitor shows its number while you choose one](screenshots/monitors.png) |
 
+## Requirements
+
+- GNOME Shell 46, 47, 48, 49 or 50.
+- Screenshots, the editor, pins and the magnifier need nothing else.
+- Recording and a few optional features use these packages. Each one is optional: without it,
+  Light Capture falls back or turns that feature off and tells you in its settings.
+
+| Package (Debian, Ubuntu) | What it is for | Without it |
+| --- | --- | --- |
+| `gstreamer1.0-plugins-ugly` | H.264 MP4 video with the x264 encoder (best quality) | OpenH264 if installed, otherwise WebM video |
+| `gstreamer1.0-libav` | AAC microphone audio in MP4 | Opus audio |
+| `gstreamer1.0-plugins-bad` | Reduce background noise in the microphone; the OpenH264 encoder | The noise option is disabled |
+| `gstreamer1.0-pipewire` | Window recordings (installed with GNOME) | Window recording does not start |
+| `ffmpeg` | Click sounds in recordings | The click sound option is disabled |
+| `tesseract-ocr` | Copy text from a screenshot | The Copy text button is hidden |
+
+Install everything at once:
+
+```sh
+sudo apt install gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-plugins-bad \
+    gstreamer1.0-pipewire ffmpeg tesseract-ocr
+```
+
+On Fedora the packages are `gstreamer1-plugins-ugly`, `gstreamer1-libav` and `ffmpeg` (from RPM Fusion),
+`gstreamer1-plugins-bad-free`, `pipewire-gstreamer` and `tesseract`.
+Tesseract reads English by default; add a language pack such as `tesseract-ocr-deu` for other languages.
+
 ## Installation
 
 ### 1. Download
@@ -121,6 +148,11 @@ without logging out, and `gnome-extensions info light-capture@belalkhandev.githu
 - Repeat the last area with `Shift` + `Print`, for before and after shots.
 - The saved notification has Open folder, Edit again (with your drawings) and Delete buttons.
 - The chosen color and line width are remembered.
+- While recording, the top bar shows a red stop button with the elapsed time (one click stops and saves)
+  and an orange pause button. Paused time is left out of the video and the timer.
+- Choose the video quality (Standard, High or Best) and the frame rate (30 or 60 fps) in the settings.
+- Reduce background noise in the microphone (Off, Low, Medium or High) with WebRTC noise suppression,
+  which also filters out low rumble. It runs on your computer and needs `gstreamer1.0-plugins-bad`.
 - Record a whole monitor, a single window or a dragged area to `Videos/Screencasts` as MP4 (H.264)
   at the full native resolution and 30 frames per second.
 - With more than one monitor, each screen shows its number while you choose which one to record.
@@ -163,34 +195,23 @@ All recording and screenshot actions are also available from the camera icon in 
 ## Video format
 
 Recordings are H.264 MP4 files encoded at constant quality, which plays everywhere.
-This needs one of these GStreamer encoders:
+The x264 encoder from `gstreamer1.0-plugins-ugly` gives the best results; OpenH264 from
+`gstreamer1.0-plugins-bad` is used when x264 is missing, and WebM (VP8 and Opus) when neither is installed.
 
-- `x264enc` (best quality), from `gstreamer1.0-plugins-ugly` on Debian and Ubuntu
-- `openh264enc` together with `h264parse`, from `gstreamer1.0-plugins-bad` and OpenH264
+| Quality | x264 setting | Use it for |
+| --- | --- | --- |
+| Standard | quality 18, superfast | Smallest files |
+| High (default) | quality 14, veryfast | Sharper text while scrolling and moving windows, about 1.5 to 2 times the size |
+| Best | quality 10, veryfast | Close to lossless, about 3 times the size |
 
-Microphone audio in MP4 is AAC when `avenc_aac` from `gstreamer1.0-libav` is installed, otherwise Opus.
-Without an H.264 encoder, recordings are saved as WebM (VP8 and Opus) instead.
-
-```sh
-sudo apt install gstreamer1.0-plugins-ugly gstreamer1.0-libav   # Debian, Ubuntu
-```
+60 fps makes scrolling and pointer movement smoother, and uses more CPU and about twice the disk space.
+Video is only encoded when the screen changes, so a still screen takes very little space at any setting.
 
 Window recordings follow the window when it moves. Resizing a window during a window recording
 can leave the picture at the old size, because that is how the compositor streams windows;
 use an area recording for windows you need to resize.
 
-## Optional dependency: ffmpeg
-
 Click sounds are added after recording with `ffmpeg`. The option is off by default.
-Without ffmpeg the video is saved without click sounds, and the option is disabled in the settings.
-
-```sh
-sudo apt install ffmpeg      # Debian, Ubuntu
-sudo dnf install ffmpeg      # Fedora (RPM Fusion)
-```
-
-Window recording needs the GStreamer PipeWire plugin (`gstreamer1.0-pipewire` on Debian and Ubuntu),
-which GNOME installs by default.
 
 ## Screen lock
 

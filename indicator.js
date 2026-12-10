@@ -1,4 +1,5 @@
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
@@ -16,6 +17,28 @@ class Indicator extends PanelMenu.Button {
         this.countdownLabel = new St.Label({style_class: 'lc-countdown', visible: false,
             y_align: Clutter.ActorAlign.CENTER});
         box.add_child(this.countdownLabel);
+        // While recording, a separate top bar item without a menu replaces this one: a red stop-and-save
+        // button with the elapsed time, and an orange pause button.
+        this.recordingItem = new PanelMenu.Button(0, 'Light Capture recording', true);
+        this.recordingItem.visible = false;
+        this.recordControls = new St.BoxLayout({style_class: 'lc-record-controls',
+            y_align: Clutter.ActorAlign.CENTER});
+        this.recordingItem.add_child(this.recordControls);
+        const stopBox = new St.BoxLayout({style: 'spacing: 5px;'});
+        stopBox.add_child(new St.Icon({icon_name: 'media-playback-stop-symbolic', style_class: 'lc-record-icon'}));
+        this.timeLabel = new St.Label({text: '0:00', y_align: Clutter.ActorAlign.CENTER});
+        stopBox.add_child(this.timeLabel);
+        this.stopButton = new St.Button({style_class: 'lc-record-stop', child: stopBox, can_focus: true,
+            accessible_name: 'Stop and save recording'});
+        this.stopButton.connect('clicked', () => actions.record());
+        this.recordControls.add_child(this.stopButton);
+        this.pauseIcon = new St.Icon({icon_name: 'media-playback-pause-symbolic', style_class: 'lc-record-icon'});
+        this.pauseButton = new St.Button({style_class: 'lc-record-pause', child: this.pauseIcon, can_focus: true,
+            accessible_name: 'Pause recording'});
+        this.pauseButton.connect('clicked', () => actions.pause());
+        this.recordControls.add_child(this.pauseButton);
+        this.elapsed = actions.elapsed;
+        this.clock = 0;
         this.add_child(box);
         this.menu.addAction('Drag to screenshot', () => actions.screenshot(false));
         this.menu.addAction('Edit area screenshot', () => actions.screenshot(true));
@@ -60,18 +83,43 @@ class Indicator extends PanelMenu.Button {
     }
 
     setRecording(active, paused) {
-        if (!active)
-            this.icon.icon_name = 'camera-photo-symbolic';
+        this.visible = !active;
+        this.recordingItem.visible = active;
+        this.pauseIcon.icon_name = paused ? 'media-playback-start-symbolic' : 'media-playback-pause-symbolic';
+        this.pauseButton.accessible_name = paused ? 'Resume recording' : 'Pause recording';
+        if (paused)
+            this.stopButton.add_style_pseudo_class('paused');
         else
-            this.icon.icon_name = paused ? 'media-playback-pause-symbolic' : 'media-record-symbolic';
+            this.stopButton.remove_style_pseudo_class('paused');
         this.recordItem.label.text = active ? 'Stop recording' : 'Start recording…';
         this.pauseItem.visible = active;
         this.pauseItem.label.text = paused ? 'Resume recording' : 'Pause recording';
         for (const item of this.recordingSwitches)
             item.setSensitive(!active);
+        this.updateTime();
+        if (active && !this.clock) {
+            this.clock = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+                this.updateTime();
+                return GLib.SOURCE_CONTINUE;
+            });
+        } else if (!active && this.clock) {
+            GLib.Source.remove(this.clock);
+            this.clock = 0;
+        }
+    }
+
+    updateTime() {
+        const total = Math.floor(this.elapsed());
+        const hours = Math.floor(total / 3600), minutes = Math.floor(total / 60) % 60, seconds = total % 60;
+        const pad = n => String(n).padStart(2, '0');
+        this.timeLabel.text = hours ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
     }
 
     destroy() {
+        this.recordingItem.destroy();
+        if (this.clock)
+            GLib.Source.remove(this.clock);
+        this.clock = 0;
         for (const id of this.settingsHandlers)
             this.settings.disconnect(id);
         this.settingsHandlers = [];

@@ -5,11 +5,11 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {exit} from 'system';
 import {RIPPLE_COLOR, RIPPLE_DURATION, RIPPLE_SIZE, rippleRadii} from './ripple.js';
+import {chooseFormat, noiseFilter} from './encoding.js';
 
 const service = 'org.gnome.Mutter.ScreenCast';
 const root = '/org/gnome/Mutter/ScreenCast';
 const sessionInterface = `${service}.Session`;
-const framerate = 30;
 const rippleFrames = 36;
 
 Gst.init(null);
@@ -18,7 +18,8 @@ const loop = new GLib.MainLoop(null, false);
 const input = GLib.IOChannel.unix_new(0);
 const config = JSON.parse(input.read_line()[1]);
 const isWindow = 'window' in config;
-const format = chooseFormat();
+const framerate = config.framerate === 60 ? 60 : 30;
+const format = chooseFormat(config.quality, framerate);
 const path = `${config.output}.${format.extension}`;
 let crop = config.size;
 let stream = null;
@@ -32,40 +33,6 @@ let closed = false;
 let ready = false;
 let pausedAt = null;
 let pausedTotal = 0;
-
-function available(...names) {
-    return names.every(name => Gst.ElementFactory.find(name));
-}
-
-function chooseFormat() {
-    const threads = GLib.get_num_processors();
-    const aac = ['avenc_aac', 'fdkaacenc', 'voaacenc'].find(name => available(name)) ?? 'opusenc';
-    const mp4 = 'mp4mux fragment-duration=500 fragment-mode=first-moov-then-finalise';
-    if (available('x264enc', 'mp4mux')) {
-        return {
-            extension: 'mp4',
-            video: 'x264enc speed-preset=superfast tune=zerolatency pass=qual quantizer=18',
-            audio: aac,
-            muxer: mp4,
-        };
-    }
-    if (available('openh264enc', 'h264parse', 'mp4mux')) {
-        return {
-            extension: 'mp4',
-            video: 'openh264enc deblocking=off background-detection=false complexity=low ' +
-                `adaptive-quantization=false qp-max=20 qp-min=20 multi-thread=${threads} slice-mode=auto ! h264parse`,
-            audio: aac,
-            muxer: mp4,
-        };
-    }
-    return {
-        extension: 'webm',
-        video: `vp8enc cpu-used=16 max-quantizer=17 deadline=1 keyframe-mode=disabled threads=${threads} ` +
-            'static-threshold=1000 buffer-size=20000',
-        audio: 'opusenc',
-        muxer: 'webmmux',
-    };
-}
 
 function call(objectPath, iface, method, args = null) {
     return bus.call_sync(service, objectPath, iface, method, args, null,
@@ -148,7 +115,7 @@ function startStream(_connection, _sender, _path, _iface, _signal, parameters) {
             '! videoscale ! capsfilter name=size caps=video/x-raw,format=I420,pixel-aspect-ratio=1/1 ' +
             `! queue ! ${format.video} ! queue ! mux. `;
         const audio = config.mic
-            ? 'pulsesrc do-timestamp=true ! audioconvert ! audioresample ! valve name=micgate ' +
+            ? `pulsesrc do-timestamp=true ! ${noiseFilter(config.noise)}audioconvert ! audioresample ! valve name=micgate ` +
               `! ${format.audio} ! queue ! mux. `
             : '';
         pipeline = Gst.parse_launch(`${video}${audio}${format.muxer} name=mux ! filesink name=file`);

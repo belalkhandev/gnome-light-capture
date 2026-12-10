@@ -151,3 +151,43 @@
   font-weight: bold;
   margin-left: 4px;
 }
+
+.lc-record-controls {
+  spacing: 6px;
+}
+
+.lc-record-stop,
+.lc-record-pause {
+  color: white;
+  font-weight: bold;
+  font-feature-settings: "tnum";
+  border-radius: 99px;
+  min-height: 22px;
+}
+
+.lc-record-stop {
+  background-color: #e01b24;
+  padding: 2px 10px 2px 8px;
+}
+
+.lc-record-stop:hover {
+  background-color: #f0313a;
+}
+
+.lc-record-stop:paused {
+  background-color: rgba(224, 27, 36, 0.55);
+}
+
+.lc-record-pause {
+  background-color: #ff7800;
+  padding: 2px 7px;
+}
+
+.lc-record-pause:hover {
+  background-color: #ff8f2a;
+}
+
+.lc-record-icon {
+  icon-size: 14px;
+  color: white;
+}
